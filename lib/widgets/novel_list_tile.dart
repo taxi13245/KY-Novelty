@@ -16,6 +16,7 @@ class NovelListTile extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.enrichedData,
+    this.titlePrefix = '',
   });
 
   /// 小説の情報。
@@ -23,6 +24,9 @@ class NovelListTile extends StatelessWidget {
 
   /// 豊富な小説情報（ライブラリ状態を含む）。
   final EnrichedNovelData? enrichedData;
+
+  /// Text displayed before the novel title.
+  final String titlePrefix;
 
   /// 順位（ランキング表示用）。
   final int? rank;
@@ -158,7 +162,7 @@ class NovelListTile extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          title,
+                          '$titlePrefix$title',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleMedium,
