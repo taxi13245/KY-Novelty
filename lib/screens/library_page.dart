@@ -29,7 +29,8 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   final _filter = LibraryFilterController();
-  Stream<List<dynamic>>? _novels;
+  Stream<List<LibraryNovelEntry>>? _novels;
+  bool _isRefreshing = false;
 
   @override
   void didChangeDependencies() {
@@ -97,23 +98,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            const Text('ライブラリ'),
-            // プロバイダ絞り込み（探索画面と同一のAppBarドロップダウン）
-            // タイトルの残り領域で中央に配置する
-            Expanded(
-              child: Center(
-                child: AppBarSourceDropdown(
-                  sources: NovelSource.values,
-                  selected: filter.source,
-                  allLabel: 'すべて',
-                  onChanged: _filter.setSource,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: const Text('ライブラリ'),
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
@@ -140,41 +125,135 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         ],
       ),
-      body: StreamLoader<List<dynamic>>(
-        stream: _novels!,
-        builder: (context, state) => state.when(
-          data: (novels) {
-            final all = novels.cast<Novel>();
-            // Materialised: a lazy WhereIterable re-runs the predicate for
-            // every elementAt, which is quadratic over the rows on screen.
-            final filtered = all
-                .where((novel) => _matches(novel, filter))
-                .toList();
-            if (filtered.isEmpty) {
-              return Center(
-                child: Text(
-                  all.isEmpty ? 'ライブラリに小説がありません' : '条件に一致する小説がありません',
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                AppBarSourceDropdown(
+                  sources: NovelSource.values,
+                  selected: filter.source,
+                  allLabel: 'すべて',
+                  onChanged: _filter.setSource,
                 ),
-              );
-            }
-            return ListView.builder(
-              itemCount: filtered.length,
-              itemBuilder: (context, index) {
-                final novel = filtered[index];
+                Tooltip(
+                  message: '更新を一括確認',
+                  child: TextButton.icon(
+                    onPressed: _isRefreshing
+                        ? null
+                        : () => _refreshLibrary(context),
+                    icon: _isRefreshing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    label: const Text('更新を一括確認'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamLoader<List<LibraryNovelEntry>>(
+              stream: _novels!,
+              builder: (context, state) => state.when(
+                data: (novels) {
+                  final all = novels;
+                  // Materialise the filtered results to avoid quadratic
+                  // predicate work across visible rows.
+                  final filtered = all
+                      .where((entry) => _matches(entry.novel, filter))
+                      .toList();
+                  if (filtered.isEmpty) {
+                    return Center(
+                      child: Text(
+                        all.isEmpty ? 'ライブラリに小説がありません' : '条件に一致する小説がありません',
+                      ),
+                    );
+                  }
+                  return ListView.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final entry = filtered[index];
+                      final novel = entry.novel;
+                      final totalEpisodes = novel.generalAllNo;
+                      final unreadEpisodes = totalEpisodes == null
+                          ? null
+                          : (totalEpisodes - (entry.lastReadEpisode ?? 0))
+                                .clamp(0, totalEpisodes);
+                      final titlePrefix =
+                          totalEpisodes != null &&
+                              unreadEpisodes != null &&
+                              totalEpisodes > 0
+                          ? '【$unreadEpisodes/$totalEpisodes】'
+                          : '';
 
-                return NovelListTile(
-                  item: novel.toModel(),
-                  onLongPress: () =>
-                      _removeFromLibrary(context, repository, novel),
-                );
-              },
-            );
-          },
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, stackTrace) => Center(child: Text('Error: $err')),
-        ),
+                      return NovelListTile(
+                        item: novel.toModel(),
+                        titlePrefix: titlePrefix,
+                        onLongPress: () =>
+                            _removeFromLibrary(context, repository, novel),
+                      );
+                    },
+                  );
+                },
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, stackTrace) => Center(child: Text('Error: $err')),
+              ),
+            ),
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _refreshLibrary(BuildContext context) async {
+    final services = context.services;
+    final messenger = ScaffoldMessenger.of(context);
+    if (services.settings.isOfflineMode) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('オフラインモードでは更新を確認できません')),
+      );
+      return;
+    }
+
+    setState(() => _isRefreshing = true);
+    try {
+      final novels = await services.db.getLibraryNovels();
+      var successCount = 0;
+      final failures = <String>[];
+      for (final novel in novels) {
+        try {
+          await services.repository.refreshNovelInfo(
+            novel.source,
+            novel.workId,
+          );
+          successCount++;
+        } on Object catch (error) {
+          failures.add('${novel.title ?? novel.workId}: $error');
+        }
+      }
+
+      if (!mounted) return;
+      final message = failures.isEmpty
+          ? '更新を確認しました（$successCount作品）'
+          : '更新確認: 成功 $successCount作品、失敗 ${failures.length}作品'
+                '\n${failures.first}';
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } on Object catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('更新を一括確認できませんでした: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
 
   Future<void> _removeFromLibrary(

@@ -29,7 +29,7 @@ Future<void> closeAppDatabaseSafely(AppDatabase db) {
 }
 
 /// The novels in the library.
-Stream<List<dynamic>> watchLibraryNovels(AppDatabase db) =>
+Stream<List<LibraryNovelEntry>> watchLibraryNovels(AppDatabase db) =>
     db.watchLibraryNovels();
 
 /// Reading history grouped by day.

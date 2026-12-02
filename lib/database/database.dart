@@ -206,6 +206,21 @@ class HistoryData {
   }
 }
 
+/// A library work with its last read episode, if it has been read.
+class LibraryNovelEntry {
+  /// Creates a library entry.
+  const LibraryNovelEntry({
+    required this.novel,
+    required this.lastReadEpisode,
+  });
+
+  /// The novel's cached metadata.
+  final Novel novel;
+
+  /// The last episode recorded in reading history.
+  final int? lastReadEpisode;
+}
+
 // テーブル定義
 /// 小説情報を格納するテーブル（マスターテーブル）
 class Novels extends Table {
@@ -1169,18 +1184,32 @@ class AppDatabase extends _$AppDatabase {
     return results.map((row) => row.readTable(novels)).toList();
   }
 
-  /// ライブラリの小説リストを監視（JOIN）
-  Stream<List<Novel>> watchLibraryNovels() {
+  /// ライブラリの小説リストと最終閲覧話を監視する（JOIN）
+  Stream<List<LibraryNovelEntry>> watchLibraryNovels() {
     final query = select(libraryEntries).join([
       innerJoin(
         novels,
         novels.source.equalsExp(libraryEntries.source) &
             novels.workId.equalsExp(libraryEntries.workId),
       ),
+      leftOuterJoin(
+        readingHistory,
+        readingHistory.source.equalsExp(libraryEntries.source) &
+            readingHistory.workId.equalsExp(libraryEntries.workId),
+      ),
     ])..orderBy([OrderingTerm.desc(libraryEntries.addedAt)]);
 
     return query.watch().map(
-      (rows) => rows.map((row) => row.readTable(novels)).toList(),
+      (rows) => rows
+          .map(
+            (row) => LibraryNovelEntry(
+              novel: row.readTable(novels),
+              lastReadEpisode: row
+                  .readTableOrNull(readingHistory)
+                  ?.lastEpisodeId,
+            ),
+          )
+          .toList(),
     );
   }
 
