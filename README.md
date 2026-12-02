@@ -28,6 +28,8 @@ mise run codegen  # コード生成
 mise run run      # アプリ起動
 ```
 
+Android の自動リリースと必要な GitHub Actions secrets については、[Android Release automation](./docs/architecture/android-release.md) を参照してください。
+
 ## ライセンス
 
 - アプリ本体: [PolyForm Noncommercial 1.0.0](./LICENSE)
