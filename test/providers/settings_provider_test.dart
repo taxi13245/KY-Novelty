@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:novelty/domain/kakuyomu_novel_exclusion_settings.dart';
 import 'package:novelty/repositories/preferences_repository.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -52,6 +53,78 @@ void main() {
 
       expect(settings.value!.fontSize, equals(18.0));
       expect(settings.value!.isVertical, equals(true));
+    });
+
+    test('should load blocked user IDs', () async {
+      SharedPreferences.setMockInitialValues({
+        'blocked_user_ids': ['123', '456'],
+        'blocked_writer_names': [' Sty ', 'Alice'],
+      });
+
+      await settings.load();
+
+      expect(settings.blockedUserIds, {123, 456});
+      expect(settings.blockedWriterNames, {'Sty', 'Alice'});
+    });
+
+    test('should persist and reload Kakuyomu exclusion settings', () async {
+      await settings.load();
+
+      final exclusions = KakuyomuNovelExclusionSettings(
+        isSynopsisCharacterEnabled: true,
+        synopsisRules: const [
+          SynopsisStringExclusionRule(text: 'ああ', minimumCount: 2),
+          SynopsisStringExclusionRule(text: 'いい', minimumCount: 5),
+        ],
+        areTagsEnabled: true,
+        excludedTags: const ['残酷', '流血'],
+        isMaximumEpisodeCountEnabled: true,
+        maximumEpisodeCount: 5,
+      );
+      await settings.setKakuyomuNovelExclusionSettings(exclusions);
+
+      final restartedSettings = SettingsController(PreferencesRepository());
+      addTearDown(restartedSettings.dispose);
+      await restartedSettings.load();
+
+      expect(restartedSettings.kakuyomuNovelExclusionSettings, exclusions);
+    });
+
+    test('should migrate a saved single synopsis string', () async {
+      SharedPreferences.setMockInitialValues({
+        'kakuyomu_novel_exclusion_settings':
+            '{"isSynopsisCharacterEnabled":true,'
+            '"synopsisCharacter":"ああ",'
+            '"minimumSynopsisCharacterCount":2}',
+      });
+
+      await settings.load();
+
+      expect(
+        settings.kakuyomuNovelExclusionSettings.synopsisRules,
+        const [
+          SynopsisStringExclusionRule(text: 'ああ', minimumCount: 2),
+        ],
+      );
+    });
+
+    test('should migrate multiple legacy synopsis strings', () async {
+      SharedPreferences.setMockInitialValues({
+        'kakuyomu_novel_exclusion_settings':
+            '{"isSynopsisCharacterEnabled":true,'
+            '"synopsisStrings":["ああ","いい"],'
+            '"minimumSynopsisCharacterCount":3}',
+      });
+
+      await settings.load();
+
+      expect(
+        settings.kakuyomuNovelExclusionSettings.synopsisRules,
+        const [
+          SynopsisStringExclusionRule(text: 'ああ', minimumCount: 3),
+          SynopsisStringExclusionRule(text: 'いい', minimumCount: 3),
+        ],
+      );
     });
 
     test('should update font size setting', () async {
@@ -150,6 +223,34 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('is_offline_mode'), equals(true));
+    });
+
+    test('should persist blocked user IDs', () async {
+      await settings.load();
+
+      await settings.setUserBlocked(userId: 123, isBlocked: true);
+
+      expect(settings.blockedUserIds, {123});
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('blocked_user_ids'), ['123']);
+
+      await settings.setUserBlocked(userId: 123, isBlocked: false);
+      expect(settings.blockedUserIds, isEmpty);
+      expect(prefs.getStringList('blocked_user_ids'), isEmpty);
+    });
+
+    test('should persist trimmed blocked author names', () async {
+      await settings.load();
+
+      await settings.setWriterBlocked(writer: ' Sty ', isBlocked: true);
+
+      expect(settings.blockedWriterNames, {'Sty'});
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('blocked_writer_names'), ['Sty']);
+
+      await settings.setWriterBlocked(writer: 'STY', isBlocked: false);
+      expect(settings.blockedWriterNames, isEmpty);
+      expect(prefs.getStringList('blocked_writer_names'), isEmpty);
     });
 
     test('isOfflineMode is false before the settings are loaded', () async {

@@ -14,6 +14,7 @@ import 'package:novelty/screens/novel_detail_page.dart';
 import 'package:novelty/services/api_service.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiny_state/tiny_state.dart';
 
 import '../helpers/clipboard.dart';
@@ -201,6 +202,69 @@ void main() {
         ),
         findsNothing,
       );
+    });
+
+    testWidgets('詳細ページから作者をブロック・解除できる', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await pumpNovelDetail(
+        tester,
+        source: NovelSource.narou,
+        workId: testNcode,
+        novelInfo: const NovelInfo(
+          workId: testNcode,
+          ncode: testNcode,
+          title: 'ブロック対象作品',
+          userId: 123,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('作者をブロック'));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('blocked_user_ids'), ['123']);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('作者のブロックを解除'));
+      await tester.pumpAndSettle();
+      expect(prefs.getStringList('blocked_user_ids'), isEmpty);
+      await unmountPage(tester);
+    });
+
+    testWidgets('カクヨム作品の詳細から作者名でブロック・解除できる', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      const kakuyomuWorkId = '16818023211929539879';
+      await pumpNovelDetail(
+        tester,
+        source: NovelSource.kakuyomu,
+        workId: kakuyomuWorkId,
+        novelInfo: const NovelInfo(
+          source: NovelSource.kakuyomu,
+          workId: kakuyomuWorkId,
+          title: 'カクヨム作品',
+          writer: ' Sty ',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('作者をブロック'));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('blocked_writer_names'), ['sty']);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('作者のブロックを解除'));
+      await tester.pumpAndSettle();
+      expect(prefs.getStringList('blocked_writer_names'), isEmpty);
+      await unmountPage(tester);
     });
 
     testWidgets('オフラインモード中は一括ダウンロードメニューが無効化される', (tester) async {

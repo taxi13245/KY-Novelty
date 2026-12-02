@@ -11,6 +11,8 @@ void main() {
       expect(state.source, NovelSource.narou);
       expect(state.showOnlyOngoing, isFalse);
       expect(state.selectedGenreId, isNull);
+      expect(state.includedTags, isEmpty);
+      expect(state.excludedTags, isEmpty);
     });
 
     test('コンストラクタでフィールドを設定できる', () {
@@ -92,7 +94,8 @@ void main() {
       expect(
         state.toString(),
         'RankingFilterState(source: NovelSource.kakuyomu, '
-        'showOnlyOngoing: true, selectedGenreId: FANTASY)',
+        'showOnlyOngoing: true, selectedGenreId: FANTASY, '
+        'includedTags: [], excludedTags: [])',
       );
     });
   });
@@ -126,12 +129,16 @@ void main() {
       controller
         ..setSelectedGenreId('FANTASY')
         ..setShowOnlyOngoing(value: true)
+        ..setIncludedTags(<String>['異世界転生', 'チート'])
+        ..setExcludedTags(<String>['グロ'])
         ..reset();
 
       final state = controller.state;
       expect(state.source, NovelSource.kakuyomu);
       expect(state.selectedGenreId, isNull);
       expect(state.showOnlyOngoing, isFalse);
+      expect(state.includedTags, isEmpty);
+      expect(state.excludedTags, isEmpty);
     });
   });
 }

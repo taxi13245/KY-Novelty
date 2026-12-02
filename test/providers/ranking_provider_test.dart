@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:novelty/domain/kakuyomu_novel_exclusion_settings.dart';
 import 'package:novelty/domain/ranking_filter_state.dart';
 import 'package:novelty/models/novel_info.dart';
 import 'package:novelty/models/novel_search_result.dart';
@@ -13,6 +14,7 @@ import 'package:novelty/sites/novel_site.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/utils/value_wrapper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiny_state/tiny_state.dart';
 
 import '../support/test_services.dart';
@@ -59,18 +61,23 @@ RankingController buildRanking({
   required String rankingType,
   ApiService? api,
   Map<NovelSource, NovelSite>? sites,
+  SettingsController? settings,
 }) {
   final filter = RankingFilterController(source: source);
   addTearDown(filter.dispose);
+  final settingsController =
+      settings ??
+      SettingsController(
+        PreferencesRepository(),
+        initialState: const AsyncData(testSettings),
+      );
+  addTearDown(settingsController.dispose);
   final controller = RankingController(
     source: source,
     rankingType: rankingType,
     filter: filter,
     api: api ?? ApiService(),
-    settings: SettingsController(
-      PreferencesRepository(),
-      initialState: const AsyncData(testSettings),
-    ),
+    settings: settingsController,
     sites: sites,
   );
   addTearDown(controller.dispose);
@@ -272,6 +279,279 @@ void main() {
       expect(state.novels, hasLength(2));
       expect(state.hasMore, isFalse);
       expect(site.callCount, 2);
+    });
+  });
+
+  group('RankingNotifier（カクヨム作品除外設定）', () {
+    test('3条件をランキングに適用し、判定情報がない作品は残す', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController(
+        PreferencesRepository(),
+        initialState: const AsyncData(testSettings),
+      );
+      await settings.setKakuyomuNovelExclusionSettings(
+        KakuyomuNovelExclusionSettings(
+          isSynopsisCharacterEnabled: true,
+          synopsisRules: const [
+            SynopsisStringExclusionRule(text: 'aa', minimumCount: 2),
+            SynopsisStringExclusionRule(text: 'bb', minimumCount: 3),
+          ],
+          areTagsEnabled: true,
+          excludedTags: const ['dark'],
+          isMaximumEpisodeCountEnabled: true,
+          maximumEpisodeCount: 3,
+        ),
+      );
+      final site = _StubRankingSite([
+        const RankingPage(
+          novels: [
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'synopsis',
+              story: 'aaaa',
+              keyword: 'fantasy',
+              generalAllNo: 10,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'second-synopsis-string',
+              story: 'bbbb',
+              keyword: 'fantasy',
+              generalAllNo: 10,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'second-synopsis-string-excluded',
+              story: 'bbbbbb',
+              keyword: 'fantasy',
+              generalAllNo: 10,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'tag',
+              story: 'safe',
+              keyword: 'dark fantasy',
+              generalAllNo: 10,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'episodes',
+              story: 'safe',
+              keyword: 'fantasy',
+              generalAllNo: 3,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'overlapping-only',
+              story: 'aaa',
+              keyword: 'fantasy',
+              generalAllNo: 4,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'case-sensitive-tag',
+              story: 'safe',
+              keyword: 'Dark fantasy',
+              generalAllNo: 4,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'missing-data',
+              keyword: 'fantasy',
+            ),
+          ],
+          hasNextPage: false,
+        ),
+      ]);
+      final controller = buildRanking(
+        source: NovelSource.kakuyomu,
+        rankingType: 'daily',
+        sites: {NovelSource.kakuyomu: site},
+        settings: settings,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        controller.state.novels.map((novel) => novel.workId),
+        containsAll(<String>[
+          'second-synopsis-string',
+          'overlapping-only',
+          'case-sensitive-tag',
+          'missing-data',
+        ]),
+      );
+      expect(controller.state.novels, hasLength(4));
+    });
+
+    test('除外設定の変更後にランキングを再取得する', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController(
+        PreferencesRepository(),
+        initialState: const AsyncData(testSettings),
+      );
+      final site = _StubRankingSite([
+        const RankingPage(
+          novels: [
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'short',
+              generalAllNo: 2,
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'long',
+              generalAllNo: 8,
+            ),
+          ],
+          hasNextPage: false,
+        ),
+      ]);
+      final controller = buildRanking(
+        source: NovelSource.kakuyomu,
+        rankingType: 'daily',
+        sites: {NovelSource.kakuyomu: site},
+        settings: settings,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.novels, hasLength(2));
+
+      await settings.setKakuyomuNovelExclusionSettings(
+        KakuyomuNovelExclusionSettings(
+          isMaximumEpisodeCountEnabled: true,
+          maximumEpisodeCount: 2,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.state.novels.map((novel) => novel.workId), ['long']);
+      expect(site.callCount, 2);
+    });
+
+    test('作品除外設定はなろうランキングに適用しない', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController(
+        PreferencesRepository(),
+        initialState: const AsyncData(testSettings),
+      );
+      await settings.setKakuyomuNovelExclusionSettings(
+        KakuyomuNovelExclusionSettings(
+          isSynopsisCharacterEnabled: true,
+          synopsisRules: const [
+            SynopsisStringExclusionRule(text: 'aa', minimumCount: 2),
+          ],
+          areTagsEnabled: true,
+          excludedTags: const ['dark'],
+          isMaximumEpisodeCountEnabled: true,
+          maximumEpisodeCount: 5,
+        ),
+      );
+      final api = MockApiService();
+      when(api.searchNovels(any)).thenAnswer(
+        (_) async => const NovelSearchResult(
+          novels: [
+            NovelInfo(
+              title: '設定の対象外',
+              ncode: 'n1',
+              story: 'aaaa',
+              keyword: 'dark fantasy',
+              generalAllNo: 2,
+            ),
+          ],
+          allCount: 1,
+        ),
+      );
+
+      final controller = buildRanking(
+        source: NovelSource.narou,
+        rankingType: 'm',
+        api: api,
+        settings: settings,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.state.novels, hasLength(1));
+      expect(controller.state.novels.single.title, '設定の対象外');
+    });
+  });
+
+  group('RankingNotifier（ブロックユーザー除外）', () {
+    test('ランキングからブロックした作者の作品を除外する', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController(
+        PreferencesRepository(),
+        initialState: const AsyncData(testSettings),
+      );
+      final api = MockApiService();
+      when(api.searchNovels(any)).thenAnswer(
+        (_) async => const NovelSearchResult(
+          novels: [
+            NovelInfo(title: 'ブロック対象', ncode: 'n1', userId: 99),
+            NovelInfo(title: '表示対象', ncode: 'n2', userId: 100),
+          ],
+          allCount: 2,
+        ),
+      );
+
+      final controller = buildRanking(
+        source: NovelSource.narou,
+        rankingType: 'm',
+        api: api,
+        settings: settings,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.novels, hasLength(2));
+
+      await settings.setUserBlocked(userId: 99, isBlocked: true);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.novels, hasLength(1));
+      expect(controller.state.novels.single.userId, 100);
+    });
+
+    test('カクヨムランキングからブロックした作者名の作品を除外する', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController(
+        PreferencesRepository(),
+        initialState: const AsyncData(testSettings),
+      );
+      final site = _StubRankingSite([
+        const RankingPage(
+          novels: [
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'blocked-work',
+              writer: '  Sty  ',
+            ),
+            NovelInfo(
+              source: NovelSource.kakuyomu,
+              workId: 'visible-work',
+              writer: 'Other',
+            ),
+          ],
+          hasNextPage: false,
+        ),
+      ]);
+      final controller = buildRanking(
+        source: NovelSource.kakuyomu,
+        rankingType: 'daily',
+        sites: {NovelSource.kakuyomu: site},
+        settings: settings,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.novels, hasLength(2));
+
+      await settings.setWriterBlocked(writer: 'sty', isBlocked: true);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.state.novels, hasLength(1));
+      expect(controller.state.novels.single.workId, 'visible-work');
     });
   });
 }

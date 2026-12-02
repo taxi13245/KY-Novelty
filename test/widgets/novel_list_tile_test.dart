@@ -161,6 +161,7 @@ void main() {
           end: 0,
           genreId: '1',
           writer: 'テスト作者',
+          generalAllNo: 42,
         );
 
         await tester.pumpWidget(
@@ -172,6 +173,7 @@ void main() {
         );
 
         expect(find.text('5'), findsOneWidget);
+        expect(find.textContaining('全42話'), findsOneWidget);
       });
 
       testWidgets('should not display rank when rank is null', (

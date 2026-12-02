@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:novelty/domain/kakuyomu_novel_exclusion_settings.dart';
 import 'package:novelty/domain/ranking_filter_state.dart';
 import 'package:novelty/models/novel_info.dart';
 import 'package:novelty/models/novel_info_extension.dart';
@@ -18,6 +19,74 @@ import 'package:novelty/utils/value_wrapper.dart';
 /// フィルタできるようにしている。
 void _logRanking(String message) {
   debugPrint('[Novelty][Ranking] $message');
+}
+
+bool _matchesTagFilters(
+  NovelInfo novel,
+  RankingFilterState filter,
+) {
+  final keyword = (novel.keyword ?? '').toLowerCase();
+  final included = filter.includedTags
+      .map((tag) => tag.trim().toLowerCase())
+      .where((tag) => tag.isNotEmpty);
+  final excluded = filter.excludedTags
+      .map((tag) => tag.trim().toLowerCase())
+      .where((tag) => tag.isNotEmpty);
+
+  if (!included.every(keyword.contains)) {
+    return false;
+  }
+  if (excluded.any(keyword.contains)) {
+    return false;
+  }
+  return true;
+}
+
+bool _matchesKakuyomuNovelExclusion(
+  NovelInfo novel,
+  KakuyomuNovelExclusionSettings settings,
+) {
+  if (settings.isSynopsisCharacterEnabled &&
+      novel.story != null &&
+      settings.synopsisRules.any(
+        (rule) =>
+            rule.text.isNotEmpty &&
+            _containsAtLeast(
+              novel.story!,
+              rule.text,
+              rule.minimumCount,
+            ),
+      )) {
+    return false;
+  }
+
+  if (settings.areTagsEnabled &&
+      settings.excludedTags.any(
+        (tag) => tag.isNotEmpty && (novel.keyword ?? '').contains(tag),
+      )) {
+    return false;
+  }
+
+  final episodeCount = novel.generalAllNo;
+  if (settings.isMaximumEpisodeCountEnabled &&
+      episodeCount != null &&
+      episodeCount <= settings.maximumEpisodeCount) {
+    return false;
+  }
+
+  return true;
+}
+
+bool _containsAtLeast(String text, String needle, int minimumCount) {
+  var count = 0;
+  var start = 0;
+  while (true) {
+    final index = text.indexOf(needle, start);
+    if (index < 0) return false;
+    count++;
+    if (count >= minimumCount) return true;
+    start = index + needle.length;
+  }
 }
 
 /// ランキングの状態を管理するクラス
@@ -119,6 +188,11 @@ class RankingController extends ChangeNotifier {
        _settings = settings,
        _sites = sites ?? defaultNovelSiteRegistry {
     _filter.addListener(_onFilterChanged);
+    _lastBlockedUserIds = Set<int>.of(_settings.blockedUserIds);
+    _lastBlockedWriterNames = Set<String>.of(_settings.blockedWriterNames);
+    _lastKakuyomuNovelExclusionSettings =
+        _settings.kakuyomuNovelExclusionSettings;
+    _settings.addListener(_onSettingsChanged);
   }
 
   final NovelSource _source;
@@ -128,6 +202,10 @@ class RankingController extends ChangeNotifier {
   final SettingsController _settings;
   final Map<NovelSource, NovelSite> _sites;
   bool _disposed = false;
+  int _generation = 0;
+  late Set<int> _lastBlockedUserIds;
+  late Set<String> _lastBlockedWriterNames;
+  late KakuyomuNovelExclusionSettings _lastKakuyomuNovelExclusionSettings;
 
   RankingState _state = const RankingState();
 
@@ -144,7 +222,31 @@ class RankingController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _filter.removeListener(_onFilterChanged);
+    _settings.removeListener(_onSettingsChanged);
     super.dispose();
+  }
+
+  void _onSettingsChanged() {
+    final blockedUserIds = _settings.blockedUserIds;
+    final blockedWriterNames = _settings.blockedWriterNames;
+    final kakuyomuExclusions = _settings.kakuyomuNovelExclusionSettings;
+    final userIdsChanged =
+        blockedUserIds.length != _lastBlockedUserIds.length ||
+        !blockedUserIds.containsAll(_lastBlockedUserIds);
+    final writerNamesChanged =
+        blockedWriterNames.length != _lastBlockedWriterNames.length ||
+        !blockedWriterNames.containsAll(_lastBlockedWriterNames);
+    final kakuyomuExclusionsChanged =
+        kakuyomuExclusions != _lastKakuyomuNovelExclusionSettings;
+    if (!userIdsChanged &&
+        !writerNamesChanged &&
+        !(_source == NovelSource.kakuyomu && kakuyomuExclusionsChanged)) {
+      return;
+    }
+    _lastBlockedUserIds = Set<int>.of(blockedUserIds);
+    _lastBlockedWriterNames = Set<String>.of(blockedWriterNames);
+    _lastKakuyomuNovelExclusionSettings = kakuyomuExclusions;
+    unawaited(refresh());
   }
 
   void _onFilterChanged() {
@@ -160,6 +262,7 @@ class RankingController extends ChangeNotifier {
   /// 次のページを取得する
   Future<void> fetchNextPage() async {
     final currentState = _state;
+    final generation = _generation;
     _logRanking(
       'fetchNextPage: _source=$_source _rankingType=$_rankingType '
       'page=${currentState.page} isLoading=${currentState.isLoading} '
@@ -193,9 +296,9 @@ class RankingController extends ChangeNotifier {
       final filter = _filter.state;
 
       if (_source == NovelSource.narou) {
-        await _fetchNarouRanking(filter, currentState);
+        await _fetchNarouRanking(filter, currentState, generation);
       } else {
-        await _fetchSiteRanking(filter, currentState);
+        await _fetchSiteRanking(filter, currentState, generation);
       }
     } on Object catch (e, stackTrace) {
       _logRanking(
@@ -203,7 +306,7 @@ class RankingController extends ChangeNotifier {
         'active=${!_disposed} error=$e\n$stackTrace',
       );
       // タブ切替等でプロバイダが破棄された場合は状態を更新しない
-      if (_disposed) {
+      if (_disposed || generation != _generation) {
         return;
       }
       _setState(
@@ -220,6 +323,7 @@ class RankingController extends ChangeNotifier {
   Future<void> _fetchNarouRanking(
     RankingFilterState filter,
     RankingState currentState,
+    int generation,
   ) async {
     final order = _mapRankingTypeToOrder(_rankingType);
 
@@ -235,7 +339,9 @@ class RankingController extends ChangeNotifier {
 
     while (newNovels.length < 20 &&
         hasMoreOnServer &&
-        pagesFetched < maxPagesToFetch) {
+        pagesFetched < maxPagesToFetch &&
+        generation == _generation &&
+        !_disposed) {
       final query = _buildQuery(filter, order, currentPageToFetch);
 
       _logRanking(
@@ -245,7 +351,7 @@ class RankingController extends ChangeNotifier {
       final result = await _api.searchNovels(query);
 
       // タブ切替等でプロバイダが破棄された場合は中断する
-      if (_disposed) {
+      if (_disposed || generation != _generation) {
         _logRanking(
           'fetchNextPage(narou): コントローラ破棄のため中断 '
           '(page=$currentPageToFetch)',
@@ -261,7 +367,19 @@ class RankingController extends ChangeNotifier {
       hasMoreOnServer = fetchedNovels.length >= 20;
 
       // Apply client-side filtering
+      final blockedUserIds = _settings.blockedUserIds;
+      final blockedWriterNames = _settings.blockedWriterNames;
       final filtered = fetchedNovels.where((novel) {
+        if (novel.source == NovelSource.narou &&
+            blockedUserIds.contains(novel.userId)) {
+          return false;
+        }
+        final writer = novel.writer;
+        if (novel.source == NovelSource.kakuyomu &&
+            writer != null &&
+            blockedWriterNames.contains(normalizeAuthorName(writer))) {
+          return false;
+        }
         if (filter.showOnlyOngoing) {
           // end: 1 = 連載中, 0 = 短編または完結
           // API仕様: https://dev.syosetu.com/man/api/#end
@@ -270,6 +388,7 @@ class RankingController extends ChangeNotifier {
         if (filter.selectedGenreId != null) {
           if (novel.genreId != filter.selectedGenreId) return false;
         }
+        if (!_matchesTagFilters(novel, filter)) return false;
         return true;
       }).toList();
 
@@ -278,6 +397,7 @@ class RankingController extends ChangeNotifier {
       pagesFetched++;
     }
 
+    if (_disposed || generation != _generation) return;
     _setState(
       currentState.copyWith(
         novels: [...currentState.novels, ...newNovels],
@@ -294,6 +414,7 @@ class RankingController extends ChangeNotifier {
   Future<void> _fetchSiteRanking(
     RankingFilterState filter,
     RankingState currentState,
+    int generation,
   ) async {
     final site = _sites[_source]!;
     _logRanking(
@@ -306,7 +427,7 @@ class RankingController extends ChangeNotifier {
     );
 
     // タブ切替等でプロバイダが破棄された場合は中断する
-    if (_disposed) {
+    if (_disposed || generation != _generation) {
       _logRanking(
         'fetchNextPage(${_source.dbId}): コントローラ破棄のため中断',
       );
@@ -317,17 +438,38 @@ class RankingController extends ChangeNotifier {
     );
 
     // クライアントサイドでフィルタを適用
+    final blockedUserIds = _settings.blockedUserIds;
+    final blockedWriterNames = _settings.blockedWriterNames;
     final filtered = result.novels.where((novel) {
+      if (novel.source == NovelSource.narou &&
+          blockedUserIds.contains(novel.userId)) {
+        return false;
+      }
+      final writer = novel.writer;
+      if (novel.source == NovelSource.kakuyomu &&
+          writer != null &&
+          blockedWriterNames.contains(normalizeAuthorName(writer))) {
+        return false;
+      }
       if (filter.showOnlyOngoing) {
         if (novel.end != 1) return false;
       }
       if (filter.selectedGenreId != null) {
         if (novel.genreId != filter.selectedGenreId) return false;
       }
+      if (!_matchesTagFilters(novel, filter)) return false;
+      if (_source == NovelSource.kakuyomu &&
+          !_matchesKakuyomuNovelExclusion(
+            novel,
+            _settings.kakuyomuNovelExclusionSettings,
+          )) {
+        return false;
+      }
       return true;
     }).toList();
 
     // サーバーが返す hasNextPage で次のページ有無を判定する
+    if (_disposed || generation != _generation) return;
     final hasMore = result.hasNextPage;
     _setState(
       currentState.copyWith(
@@ -343,6 +485,7 @@ class RankingController extends ChangeNotifier {
 
   /// データをリフレッシュする
   Future<void> refresh() async {
+    _generation++;
     _setState(const RankingState());
     await fetchNextPage();
   }

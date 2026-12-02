@@ -123,6 +123,17 @@ class MorePage extends StatelessWidget {
           onTap: () => appRouter.push(const ReaderSettingsDest()),
         ),
         ListTile(
+          leading: const Icon(Icons.block_outlined),
+          title: const Text('除外ユーザー'),
+          onTap: () => appRouter.push(const BlockedUsersSettingsDest()),
+        ),
+        ListTile(
+          leading: const Icon(Icons.filter_alt_off_outlined),
+          title: const Text('作品の除外設定'),
+          onTap: () =>
+              appRouter.push(const KakuyomuNovelExclusionSettingsDest()),
+        ),
+        ListTile(
           leading: const Icon(Icons.storage_outlined),
           title: const Text('データとストレージ'),
           onTap: () => appRouter.push(const DataStorageDest()),

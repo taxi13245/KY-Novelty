@@ -1,6 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:novelty/domain/kakuyomu_novel_exclusion_settings.dart';
 import 'package:novelty/repositories/preferences_repository.dart';
 import 'package:tiny_state/tiny_state.dart';
+
+/// Normalizes author names for name-based blocking.
+String normalizeAuthorName(String authorName) =>
+    authorName.trim().toLowerCase();
 
 @immutable
 /// The settings the app runs with.
@@ -94,6 +101,10 @@ class SettingsController extends ChangeNotifier {
   static const _isPageFlipKey = 'is_page_flip';
   static const _isRubyEnabledKey = 'is_ruby_enabled';
   static const _isOfflineModeKey = 'is_offline_mode';
+  static const _blockedUserIdsKey = 'blocked_user_ids';
+  static const _blockedWriterNamesKey = 'blocked_writer_names';
+  static const _kakuyomuNovelExclusionSettingsKey =
+      'kakuyomu_novel_exclusion_settings';
 
   /// Smallest line height while ruby is shown.
   ///
@@ -109,6 +120,10 @@ class SettingsController extends ChangeNotifier {
   final PreferencesRepository _prefs;
 
   Async<AppSettings> _state;
+  Set<int> _blockedUserIds = <int>{};
+  Set<String> _blockedWriterNames = <String>{};
+  KakuyomuNovelExclusionSettings _kakuyomuNovelExclusionSettings =
+      KakuyomuNovelExclusionSettings();
 
   /// The current settings; [AsyncLoading] until loaded.
   Async<AppSettings> get state => _state;
@@ -118,6 +133,17 @@ class SettingsController extends ChangeNotifier {
 
   /// Whether offline mode is on. False until loaded.
   bool get isOfflineMode => value?.isOfflineMode ?? false;
+
+  /// Blocked Narou author IDs.
+  Set<int> get blockedUserIds => Set<int>.unmodifiable(_blockedUserIds);
+
+  /// Blocked Kakuyomu author names, normalized for matching.
+  Set<String> get blockedWriterNames =>
+      Set<String>.unmodifiable(_blockedWriterNames);
+
+  /// Persistent exclusion rules applied to Kakuyomu rankings.
+  KakuyomuNovelExclusionSettings get kakuyomuNovelExclusionSettings =>
+      _kakuyomuNovelExclusionSettings;
 
   void _setState(Async<AppSettings> next) {
     _state = next;
@@ -140,7 +166,30 @@ class SettingsController extends ChangeNotifier {
       final isPageFlip = await repo.getBool(_isPageFlipKey) ?? false;
       final isRubyEnabled = await repo.getBool(_isRubyEnabledKey) ?? true;
       final isOfflineMode = await repo.getBool(_isOfflineModeKey) ?? false;
+      final blockedUserIds =
+          (await repo.getStringList(_blockedUserIdsKey) ?? const <String>[])
+              .map(int.parse)
+              .toSet();
+      if (blockedUserIds.any((userId) => userId <= 0)) {
+        throw const FormatException('Blocked user IDs must be positive');
+      }
+      final blockedWriterNames =
+          (await repo.getStringList(_blockedWriterNamesKey) ?? const <String>[])
+              .map((name) => name.trim())
+              .where((name) => name.isNotEmpty)
+              .toSet();
+      final storedKakuyomuExclusions = await repo.getString(
+        _kakuyomuNovelExclusionSettingsKey,
+      );
+      final kakuyomuNovelExclusions = storedKakuyomuExclusions == null
+          ? KakuyomuNovelExclusionSettings()
+          : KakuyomuNovelExclusionSettings.fromJson(
+              jsonDecode(storedKakuyomuExclusions) as Map<String, dynamic>,
+            );
 
+      _blockedUserIds = blockedUserIds;
+      _blockedWriterNames = blockedWriterNames;
+      _kakuyomuNovelExclusionSettings = kakuyomuNovelExclusions;
       _setState(
         AsyncData(
           AppSettings(
@@ -158,6 +207,118 @@ class SettingsController extends ChangeNotifier {
     } on Object catch (error, stackTrace) {
       debugPrint('Failed to load settings: $error\n$stackTrace');
       _setState(AsyncError(error, stackTrace));
+    }
+  }
+
+  /// Saves the persistent Kakuyomu ranking exclusion rules.
+  Future<void> setKakuyomuNovelExclusionSettings(
+    KakuyomuNovelExclusionSettings settings,
+  ) async {
+    if (settings == _kakuyomuNovelExclusionSettings) return;
+    if (settings.synopsisRules.any(
+          (rule) => rule.text.trim().isEmpty || rule.minimumCount < 1,
+        ) ||
+        settings.maximumEpisodeCount < 1) {
+      throw ArgumentError('除外設定の数値は1以上である必要があります');
+    }
+
+    try {
+      final success = await _prefs.setString(
+        _kakuyomuNovelExclusionSettingsKey,
+        jsonEncode(settings.toJson()),
+      );
+      if (!success) {
+        throw Exception('Failed to save Kakuyomu novel exclusion settings');
+      }
+      _kakuyomuNovelExclusionSettings = settings;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Error saving Kakuyomu novel exclusion settings: '
+        '$error\n$stackTrace',
+      );
+      rethrow;
+    }
+  }
+
+  /// Sets whether a Narou author is blocked.
+  Future<void> setUserBlocked({
+    required int userId,
+    required bool isBlocked,
+  }) async {
+    if (userId <= 0) {
+      throw ArgumentError.value(userId, 'userId', 'Must be positive');
+    }
+
+    final updated = Set<int>.of(_blockedUserIds);
+    if (isBlocked) {
+      updated.add(userId);
+    } else {
+      updated.remove(userId);
+    }
+    if (updated.length == _blockedUserIds.length &&
+        updated.containsAll(_blockedUserIds)) {
+      return;
+    }
+
+    try {
+      final storedUserIds = updated.toList()..sort();
+      final success = await _prefs.setStringList(
+        _blockedUserIdsKey,
+        storedUserIds.map((userId) => userId.toString()).toList(),
+      );
+      if (!success) {
+        throw Exception('Failed to save blocked user IDs');
+      }
+      _blockedUserIds = updated;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      debugPrint('Error saving blocked user IDs: $error\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Sets whether a Kakuyomu author is blocked by name.
+  Future<void> setWriterBlocked({
+    required String writer,
+    required bool isBlocked,
+  }) async {
+    final trimmedName = writer.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError.value(writer, 'writer', 'Must not be empty');
+    }
+
+    final updated = Set<String>.of(_blockedWriterNames);
+    if (isBlocked) {
+      if (updated.any(
+        (name) => normalizeAuthorName(name) == normalizeAuthorName(trimmedName),
+      )) {
+        return;
+      }
+      updated.add(trimmedName);
+    } else {
+      updated.removeWhere(
+        (name) => normalizeAuthorName(name) == normalizeAuthorName(trimmedName),
+      );
+    }
+    if (updated.length == _blockedWriterNames.length &&
+        updated.containsAll(_blockedWriterNames)) {
+      return;
+    }
+
+    try {
+      final success = await _prefs.setStringList(
+        _blockedWriterNamesKey,
+        updated.toList()..sort(),
+      );
+      if (!success) {
+        throw Exception('Failed to save blocked author names');
+      }
+      _blockedWriterNames = updated;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      debugPrint('Error saving blocked author names: $error\n$stackTrace');
+      rethrow;
     }
   }
 

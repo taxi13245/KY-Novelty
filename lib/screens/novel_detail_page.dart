@@ -11,6 +11,7 @@ import 'package:novelty/router/destinations.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/async_subscription.dart';
 import 'package:novelty/utils/clipboard_helper.dart';
+import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/utils/work_url.dart';
 import 'package:novelty/widgets/remove_from_library_dialog.dart';
 import 'package:tiny_state/tiny_state.dart';
@@ -147,6 +148,38 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
     messenger.showSnackBar(
       const SnackBar(content: Text('コピーしました')),
     );
+  }
+
+  Future<void> _toggleUserBlock(NovelInfo novelInfo) async {
+    final settings = context.services.settings;
+    final userId = novelInfo.userId;
+    final writer = novelInfo.writer;
+    final isBlocked = switch (novelInfo.source) {
+      NovelSource.narou =>
+        userId != null && settings.blockedUserIds.contains(userId),
+      NovelSource.kakuyomu =>
+        writer != null &&
+            settings.blockedWriterNames.contains(normalizeAuthorName(writer)),
+    };
+
+    try {
+      switch (novelInfo.source) {
+        case NovelSource.narou:
+          if (userId == null) return;
+          await settings.setUserBlocked(userId: userId, isBlocked: !isBlocked);
+        case NovelSource.kakuyomu:
+          if (writer == null || writer.trim().isEmpty) return;
+          await settings.setWriterBlocked(
+            writer: writer,
+            isBlocked: !isBlocked,
+          );
+      }
+      if (!mounted) return;
+      _showSnackBar(isBlocked ? '作者のブロックを解除しました' : '作者をブロックしました');
+    } on Object catch (error) {
+      if (!mounted) return;
+      _showSnackBar('作者のブロックを更新できませんでした: $error');
+    }
   }
 
   /// ライブラリ登録ボタンの処理。
@@ -381,9 +414,26 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
                         return;
                       }
                       unawaited(_handleDownload(context, novelInfo));
+                    } else if (value == 'toggle-user-block') {
+                      unawaited(_toggleUserBlock(novelInfo));
                     }
                   },
                   itemBuilder: (context) {
+                    final writer = novelInfo.writer;
+                    final canBlockAuthor = novelInfo.source == NovelSource.narou
+                        ? novelInfo.userId != null
+                        : writer != null && writer.trim().isNotEmpty;
+                    final isAuthorBlocked = switch (novelInfo.source) {
+                      NovelSource.narou =>
+                        novelInfo.userId != null &&
+                            context.services.settings.blockedUserIds.contains(
+                              novelInfo.userId,
+                            ),
+                      NovelSource.kakuyomu =>
+                        writer != null &&
+                            context.services.settings.blockedWriterNames
+                                .contains(normalizeAuthorName(writer)),
+                    };
                     return [
                       PopupMenuItem(
                         value: 'download',
@@ -411,6 +461,23 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
                           ],
                         ),
                       ),
+                      if (canBlockAuthor)
+                        PopupMenuItem(
+                          value: 'toggle-user-block',
+                          child: Row(
+                            children: [
+                              Icon(
+                                isAuthorBlocked
+                                    ? Icons.person_remove
+                                    : Icons.block,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                isAuthorBlocked ? '作者のブロックを解除' : '作者をブロック',
+                              ),
+                            ],
+                          ),
+                        ),
                     ];
                   },
                 ),

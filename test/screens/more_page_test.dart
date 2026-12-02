@@ -44,6 +44,7 @@ void main() {
 
     expect(find.text('オフラインモード'), findsOneWidget);
     expect(find.text('通信を行わず、保存済みのコンテンツのみ利用します'), findsOneWidget);
+    expect(find.text('除外ユーザー'), findsOneWidget);
   });
 
   testWidgets('オフラインモードスイッチを切り替えると設定が永続化される', (tester) async {

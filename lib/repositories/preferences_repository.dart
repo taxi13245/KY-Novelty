@@ -27,6 +27,12 @@ class PreferencesRepository {
     return prefs.setString(key, value);
   }
 
+  /// StringList値を保存
+  Future<bool> setStringList(String key, List<String> value) async {
+    final prefs = await getInstance();
+    return prefs.setStringList(key, value);
+  }
+
   /// Bool値を保存
   // ignore: avoid_positional_boolean_parameters
   Future<bool> setBool(String key, bool value) async {
@@ -50,6 +56,12 @@ class PreferencesRepository {
   Future<String?> getString(String key) async {
     final prefs = await getInstance();
     return prefs.getString(key);
+  }
+
+  /// StringList値を取得
+  Future<List<String>?> getStringList(String key) async {
+    final prefs = await getInstance();
+    return prefs.getStringList(key);
   }
 
   /// Bool値を取得

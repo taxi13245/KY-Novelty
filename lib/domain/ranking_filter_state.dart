@@ -10,6 +10,8 @@ class RankingFilterState {
     this.source = NovelSource.narou,
     this.showOnlyOngoing = false,
     this.selectedGenreId,
+    this.includedTags = const [],
+    this.excludedTags = const [],
   });
 
   /// 提供サイト（プロバイダ）。
@@ -21,11 +23,19 @@ class RankingFilterState {
   /// 選択されたジャンルID（サイト共通の文字列ID）。
   final String? selectedGenreId;
 
+  /// すべて含める作品タグ。
+  final List<String> includedTags;
+
+  /// 除外する作品タグ。
+  final List<String> excludedTags;
+
   /// フィールドを変更した新しいインスタンスを作成する
   RankingFilterState copyWith({
     NovelSource? source,
     bool? showOnlyOngoing,
     Value<String?>? selectedGenreId,
+    Value<List<String>>? includedTags,
+    Value<List<String>>? excludedTags,
   }) {
     return RankingFilterState(
       source: source ?? this.source,
@@ -33,6 +43,8 @@ class RankingFilterState {
       selectedGenreId: selectedGenreId != null
           ? selectedGenreId.value
           : this.selectedGenreId,
+      includedTags: includedTags?.value ?? this.includedTags,
+      excludedTags: excludedTags?.value ?? this.excludedTags,
     );
   }
 
@@ -43,15 +55,24 @@ class RankingFilterState {
           runtimeType == other.runtimeType &&
           source == other.source &&
           showOnlyOngoing == other.showOnlyOngoing &&
-          selectedGenreId == other.selectedGenreId;
+          selectedGenreId == other.selectedGenreId &&
+          listEquals(includedTags, other.includedTags) &&
+          listEquals(excludedTags, other.excludedTags);
 
   @override
-  int get hashCode => Object.hash(source, showOnlyOngoing, selectedGenreId);
+  int get hashCode => Object.hash(
+    source,
+    showOnlyOngoing,
+    selectedGenreId,
+    Object.hashAll(includedTags),
+    Object.hashAll(excludedTags),
+  );
 
   @override
   String toString() =>
       'RankingFilterState(source: $source, showOnlyOngoing: '
-      '$showOnlyOngoing, selectedGenreId: $selectedGenreId)';
+      '$showOnlyOngoing, selectedGenreId: $selectedGenreId, '
+      'includedTags: $includedTags, excludedTags: $excludedTags)';
 }
 
 /// Holds a filter and notifies listeners on change.
@@ -85,6 +106,16 @@ class RankingFilterController extends ChangeNotifier {
         selectedGenreId: genreId != null ? Value(genreId) : const Value(null),
       ),
     );
+  }
+
+  /// 含める作品タグを設定する。
+  void setIncludedTags(List<String> tags) {
+    _setState(_state.copyWith(includedTags: Value(tags)));
+  }
+
+  /// 除外する作品タグを設定する。
+  void setExcludedTags(List<String> tags) {
+    _setState(_state.copyWith(excludedTags: Value(tags)));
   }
 
   /// フィルタ状態をリセットする。

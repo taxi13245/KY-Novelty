@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:novelty/models/novel_info.dart';
 import 'package:novelty/models/novel_info_extension.dart';
@@ -18,6 +20,8 @@ class SearchState {
     this.query = const NovelSearchQuery(),
     this.results = const [],
     this.allCount = 0,
+    this.nextStart = 1,
+    this.hasMore = false,
     this.isLoading = false,
     this.isSearching = false,
     this.error,
@@ -29,8 +33,14 @@ class SearchState {
   /// 検索結果の小説リスト
   final List<NovelInfo> results;
 
-  /// 検索条件に一致する全件数
+  /// サーバーの検索条件に一致する全件数（ブロック除外前）。
   final int allCount;
+
+  /// 次に取得するサーバー側の開始位置。
+  final int nextStart;
+
+  /// さらにサーバー側の結果を取得できるかどうか。
+  final bool hasMore;
 
   /// ローディング中かどうか
   final bool isLoading;
@@ -46,6 +56,8 @@ class SearchState {
     NovelSearchQuery? query,
     List<NovelInfo>? results,
     int? allCount,
+    int? nextStart,
+    bool? hasMore,
     bool? isLoading,
     bool? isSearching,
     Value<Object?>? error,
@@ -54,6 +66,8 @@ class SearchState {
       query: query ?? this.query,
       results: results ?? this.results,
       allCount: allCount ?? this.allCount,
+      nextStart: nextStart ?? this.nextStart,
+      hasMore: hasMore ?? this.hasMore,
       isLoading: isLoading ?? this.isLoading,
       isSearching: isSearching ?? this.isSearching,
       error: error != null ? error.value : this.error,
@@ -68,6 +82,8 @@ class SearchState {
           query == other.query &&
           sameWorks(results, other.results) &&
           allCount == other.allCount &&
+          nextStart == other.nextStart &&
+          hasMore == other.hasMore &&
           isLoading == other.isLoading &&
           isSearching == other.isSearching &&
           error == other.error;
@@ -77,6 +93,8 @@ class SearchState {
     query,
     Object.hashAll(results.map((e) => e.resolvedWorkId)),
     allCount,
+    nextStart,
+    hasMore,
     isLoading,
     isSearching,
     error,
@@ -85,14 +103,9 @@ class SearchState {
   @override
   String toString() =>
       'SearchState(query: $query, results: ${results.length} items, '
-      'allCount: $allCount, isLoading: $isLoading, '
+      'allCount: $allCount, nextStart: $nextStart, hasMore: $hasMore, '
+      'isLoading: $isLoading, '
       'isSearching: $isSearching, error: $error)';
-}
-
-/// [SearchState]の拡張メソッド。
-extension SearchStateEx on SearchState {
-  /// さらにデータを読み込めるかどうか。
-  bool get hasMore => results.length < allCount;
 }
 
 /// Holds the search state and notifies listeners on change.
@@ -107,12 +120,19 @@ class NovelSearchController extends ChangeNotifier {
     Map<NovelSource, NovelSite>? sites,
   }) : _api = api,
        _settings = settings,
-       _sites = sites ?? defaultNovelSiteRegistry;
+       _sites = sites ?? defaultNovelSiteRegistry {
+    _lastBlockedUserIds = Set<int>.of(_settings.blockedUserIds);
+    _lastBlockedWriterNames = Set<String>.of(_settings.blockedWriterNames);
+    _settings.addListener(_onSettingsChanged);
+  }
 
   final ApiService _api;
   final SettingsController _settings;
   final Map<NovelSource, NovelSite> _sites;
   bool _disposed = false;
+  int _generation = 0;
+  late Set<int> _lastBlockedUserIds;
+  late Set<String> _lastBlockedWriterNames;
 
   SearchState _state = const SearchState();
 
@@ -127,13 +147,34 @@ class NovelSearchController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settings.removeListener(_onSettingsChanged);
     super.dispose();
+  }
+
+  void _onSettingsChanged() {
+    final blockedUserIds = _settings.blockedUserIds;
+    final blockedWriterNames = _settings.blockedWriterNames;
+    final userIdsChanged =
+        blockedUserIds.length != _lastBlockedUserIds.length ||
+        !blockedUserIds.containsAll(_lastBlockedUserIds);
+    final writerNamesChanged =
+        blockedWriterNames.length != _lastBlockedWriterNames.length ||
+        !blockedWriterNames.containsAll(_lastBlockedWriterNames);
+    if (!userIdsChanged && !writerNamesChanged) {
+      return;
+    }
+    _lastBlockedUserIds = Set<int>.of(blockedUserIds);
+    _lastBlockedWriterNames = Set<String>.of(blockedWriterNames);
+    if (_state.isSearching) {
+      unawaited(search(_state.query));
+    }
   }
 
   /// 検索を実行する。
   ///
   /// 新しい検索条件で検索を開始し、結果をリセットする。
   Future<void> search(NovelSearchQuery query) async {
+    final generation = ++_generation;
     _setState(SearchState(query: query, isLoading: true, isSearching: true));
 
     if (_settings.isOfflineMode) {
@@ -150,17 +191,21 @@ class NovelSearchController extends ChangeNotifier {
       final result = await _searchBySource(query);
 
       // 画面離脱等でプロバイダが破棄された場合は状態を更新しない
-      if (_disposed) {
+      if (_disposed || generation != _generation) {
         debugPrint(
           '[Novelty][Search] search: コントローラ破棄のため中断 '
           '(source=${query.source})',
         );
         return;
       }
+      final nextStart = query.st + result.novels.length;
+      final novels = _excludeBlockedUsers(result.novels);
       _setState(
         _state.copyWith(
-          results: result.novels,
+          results: novels,
           allCount: result.allCount,
+          nextStart: nextStart,
+          hasMore: result.novels.isNotEmpty && nextStart <= result.allCount,
           isLoading: false,
           error: const Value<Object?>(null),
         ),
@@ -170,7 +215,7 @@ class NovelSearchController extends ChangeNotifier {
         '[Novelty][Search] search: ERROR source=${query.source} '
         'active=${!_disposed} error=$e\n$stackTrace',
       );
-      if (_disposed) {
+      if (_disposed || generation != _generation) {
         return;
       }
       _setState(
@@ -184,6 +229,7 @@ class NovelSearchController extends ChangeNotifier {
   /// 現在の検索条件で次のページを取得し、結果に追加する。
   Future<void> loadMore() async {
     if (_state.isLoading || !_state.hasMore) return;
+    final generation = _generation;
 
     if (_settings.isOfflineMode) {
       _setState(
@@ -201,23 +247,28 @@ class NovelSearchController extends ChangeNotifier {
 
     try {
       final nextQuery = _state.query.copyWith(
-        st: _state.results.length + 1,
+        st: _state.nextStart,
       );
 
       final result = await _searchBySource(nextQuery);
 
       // 画面離脱等でプロバイダが破棄された場合は状態を更新しない
-      if (_disposed) {
+      if (_disposed || generation != _generation) {
         debugPrint(
           '[Novelty][Search] loadMore: コントローラ破棄のため中断',
         );
         return;
       }
-      final newResults = [..._state.results, ...result.novels];
+      final nextStart = nextQuery.st + result.novels.length;
+      final novels = _excludeBlockedUsers(result.novels);
+      final newResults = [..._state.results, ...novels];
 
       _setState(
         _state.copyWith(
           results: newResults,
+          allCount: result.allCount,
+          nextStart: nextStart,
+          hasMore: result.novels.isNotEmpty && nextStart <= result.allCount,
           isLoading: false,
           error: const Value<Object?>(null),
         ),
@@ -227,7 +278,7 @@ class NovelSearchController extends ChangeNotifier {
         '[Novelty][Search] loadMore: ERROR active=${!_disposed} '
         'error=$e\n$stackTrace',
       );
-      if (_disposed) {
+      if (_disposed || generation != _generation) {
         return;
       }
       _setState(
@@ -238,7 +289,28 @@ class NovelSearchController extends ChangeNotifier {
 
   /// 検索状態をリセットする。
   void reset() {
+    _generation++;
     _setState(const SearchState());
+  }
+
+  List<NovelInfo> _excludeBlockedUsers(List<NovelInfo> novels) {
+    final blockedUserIds = _settings.blockedUserIds;
+    final blockedWriterNames = _settings.blockedWriterNames;
+    return novels.where(
+      (novel) {
+        if (novel.source == NovelSource.narou &&
+            blockedUserIds.contains(novel.userId)) {
+          return false;
+        }
+        final writer = novel.writer;
+        if (novel.source == NovelSource.kakuyomu &&
+            writer != null &&
+            blockedWriterNames.contains(normalizeAuthorName(writer))) {
+          return false;
+        }
+        return true;
+      },
+    ).toList();
   }
 
   /// sourceに応じて検索を実行する。

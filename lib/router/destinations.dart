@@ -96,6 +96,32 @@ final class ReaderSettingsDest extends NovelDestination {
   int get hashCode => runtimeType.hashCode;
 }
 
+/// Blocked users settings.
+@immutable
+final class BlockedUsersSettingsDest extends NovelDestination {
+  /// Const constructor.
+  const BlockedUsersSettingsDest();
+
+  @override
+  bool operator ==(Object other) => other is BlockedUsersSettingsDest;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Kakuyomu novel exclusion settings.
+@immutable
+final class KakuyomuNovelExclusionSettingsDest extends NovelDestination {
+  /// Const constructor.
+  const KakuyomuNovelExclusionSettingsDest();
+
+  @override
+  bool operator ==(Object other) => other is KakuyomuNovelExclusionSettingsDest;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
 /// Data storage settings.
 @immutable
 final class DataStorageDest extends NovelDestination {

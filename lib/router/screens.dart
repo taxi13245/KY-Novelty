@@ -12,6 +12,8 @@ import 'package:novelty/screens/novel_detail_page.dart';
 import 'package:novelty/screens/novel_page.dart';
 import 'package:novelty/screens/search_page.dart';
 import 'package:novelty/screens/settings/appearance_settings_page.dart';
+import 'package:novelty/screens/settings/blocked_users_settings_page.dart';
+import 'package:novelty/screens/settings/kakuyomu_novel_exclusion_settings_page.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
 
 /// Builds the screen for [destination].
@@ -26,6 +28,9 @@ Widget screenFor(NovelDestination destination) => switch (destination) {
   MoreDest() => const MorePage(),
   AppearanceSettingsDest() => const AppearanceSettingsPage(),
   ReaderSettingsDest() => const ReaderSettingsPage(),
+  BlockedUsersSettingsDest() => const BlockedUsersSettingsPage(),
+  KakuyomuNovelExclusionSettingsDest() =>
+    const KakuyomuNovelExclusionSettingsPage(),
   DataStorageDest() => const DataStoragePage(),
   AboutDest() => const AboutPage(),
   DownloadsDest() => const DownloadManagerPage(),

@@ -6,8 +6,8 @@ java = "temurin-21"
 pinact = "latest"
 
 [env]
-ANDROID_HOME = "{{env.HOME}}/android-sdk"
-ANDROID_SDK_ROOT = "{{env.HOME}}/android-sdk"
+ANDROID_HOME = "{{get_env(name='ANDROID_HOME', default=get_env(name='HOME', default=get_env(name='USERPROFILE', default='') ~ '/android-sdk'))}}"
+ANDROID_SDK_ROOT = "{{get_env(name='ANDROID_SDK_ROOT', default=get_env(name='ANDROID_HOME', default=get_env(name='HOME', default=get_env(name='USERPROFILE', default='') ~ '/android-sdk')))}}"
 
 [tasks.setup]
 description = "Android/Flutterの開発環境をセットアップします (local.propertiesの同期など)"
@@ -18,6 +18,9 @@ flutter.sdk=$FLUTTER_SDK
 EOF
 echo "android/local.properties has been updated with SDK path: $FLUTTER_SDK"
 """
+run_windows = '''
+powershell -NoProfile -Command "$sdk = $env:ANDROID_HOME.Replace('\', '/'); $flutter = (mise where flutter).Replace('\', '/'); $content = 'sdk.dir=' + $sdk + [Environment]::NewLine + 'flutter.sdk=' + $flutter; Set-Content -Path android/local.properties -Value $content -Encoding ascii -NoNewline"
+'''
 
 [tasks.get]
 description = "パッケージの依存関係を取得します"
@@ -39,7 +42,7 @@ run = "flutter run"
 
 [tasks.check]
 description = "コードの静的解析とフォーマットをチェックします"
-run = "dart analyze && dart format --dry-run ."
+run = "dart analyze && dart format --output=none --set-exit-if-changed ."
 
 [tasks.build]
 description = "リリース用APK (分割) と App Bundleをビルドします"
@@ -71,11 +74,11 @@ run = "flutter doctor"
 
 [tasks.codegen]
 description = "build_runnerでコード生成を1回実行します"
-run = "flutter pub run build_runner build --delete-conflicting-outputs"
+run = "dart run build_runner build"
 
 [tasks.watch]
 description = "build_runnerをウォッチモードで実行します"
-run = "flutter pub run build_runner watch --delete-conflicting-outputs"
+run = "dart run build_runner watch"
 
 [tasks.release]
 description = "GitHubリリースを作成し、デプロイします"

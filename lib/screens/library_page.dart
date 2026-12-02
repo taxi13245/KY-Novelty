@@ -76,13 +76,20 @@ class _LibraryPageState extends State<LibraryPage> {
           useSafeArea: true,
           builder: (context) => RankingFilterSheet(
             genres: genres,
+            preferences: context.services.prefs,
             initialShowOnlyOngoing: filter.showOnlyOngoing,
             initialSelectedGenreId: filter.selectedGenreId,
-            onApply: ({required showOnlyOngoing, required selectedGenreId}) {
-              _filter
-                ..setShowOnlyOngoing(value: showOnlyOngoing)
-                ..setSelectedGenreId(selectedGenreId);
-            },
+            onApply:
+                ({
+                  required showOnlyOngoing,
+                  required selectedGenreId,
+                  required includedTags,
+                  required excludedTags,
+                }) {
+                  _filter
+                    ..setShowOnlyOngoing(value: showOnlyOngoing)
+                    ..setSelectedGenreId(selectedGenreId);
+                },
           ),
         ),
       );

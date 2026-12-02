@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:novelty/repositories/preferences_repository.dart';
 import 'package:novelty/sites/novel_site.dart';
 
 /// ランキングフィルタ（ジャンル・連載状況）を選択するボトムシート
@@ -8,14 +11,21 @@ class RankingFilterSheet extends StatefulWidget {
   /// コンストラクタ
   const RankingFilterSheet({
     required this.genres,
+    required this.preferences,
     required this.initialShowOnlyOngoing,
     required this.initialSelectedGenreId,
     required this.onApply,
+    this.initialIncludedTags = const [],
+    this.initialExcludedTags = const [],
+    this.showTagFilters = false,
     super.key,
   });
 
   /// ジャンルのマスタデータ一覧（サイト実装が提供）。
   final List<GenreMaster> genres;
+
+  /// タグ履歴の永続化に使う設定リポジトリ。
+  final PreferencesRepository preferences;
 
   /// 前回の「連載中のみ」設定
   final bool initialShowOnlyOngoing;
@@ -23,10 +33,21 @@ class RankingFilterSheet extends StatefulWidget {
   /// 前回の「選択ジャンルID」設定（nullはすべて）
   final String? initialSelectedGenreId;
 
+  /// 前回設定された、すべて含めるタグ。
+  final List<String> initialIncludedTags;
+
+  /// 前回設定された、除外タグ。
+  final List<String> initialExcludedTags;
+
+  /// ランキング画面で作品タグフィルターを表示するか。
+  final bool showTagFilters;
+
   /// 適用ボタン押下時のコールバック
   final void Function({
     required bool showOnlyOngoing,
     required String? selectedGenreId,
+    required List<String> includedTags,
+    required List<String> excludedTags,
   })
   onApply;
 
@@ -35,8 +56,265 @@ class RankingFilterSheet extends StatefulWidget {
 }
 
 class _RankingFilterSheetState extends State<RankingFilterSheet> {
+  static const _includedTagHistoryKey = 'explore_included_tag_history';
+  static const _excludedTagHistoryKey = 'explore_excluded_tag_history';
+  static const _legacyTagHistoryKey = 'explore_tag_history';
+  static const _tagHistoryLimit = 3;
+
   late bool _showOnlyOngoing = widget.initialShowOnlyOngoing;
   late String? _selectedGenreId = widget.initialSelectedGenreId;
+  late final List<String> _includedTags = List.of(widget.initialIncludedTags);
+  late final List<String> _excludedTags = List.of(widget.initialExcludedTags);
+  final _includedTagController = TextEditingController();
+  final _excludedTagController = TextEditingController();
+  List<String> _includedTagHistory = const [];
+  List<String> _excludedTagHistory = const [];
+  Future<void> _tagHistorySaveQueue = Future<void>.value();
+  bool _includedHistoryChangedWhileLoading = false;
+  bool _excludedHistoryChangedWhileLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadTagHistory());
+  }
+
+  @override
+  void dispose() {
+    _includedTagController.dispose();
+    _excludedTagController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadTagHistory() async {
+    try {
+      final histories = await Future.wait([
+        widget.preferences.getStringList(_includedTagHistoryKey),
+        widget.preferences.getStringList(_excludedTagHistoryKey),
+        widget.preferences.getStringList(_legacyTagHistoryKey),
+      ]);
+      if (!mounted) return;
+      final legacyHistory = histories[2] ?? const <String>[];
+      setState(() {
+        _includedTagHistory = _mergeTagHistory(
+          _includedTagHistory,
+          histories[0] ?? legacyHistory,
+          _includedHistoryChangedWhileLoading,
+        );
+        _excludedTagHistory = _mergeTagHistory(
+          _excludedTagHistory,
+          histories[1] ?? legacyHistory,
+          _excludedHistoryChangedWhileLoading,
+        );
+      });
+      if (_includedHistoryChangedWhileLoading ||
+          (histories[0] == null && legacyHistory.isNotEmpty)) {
+        _queueTagHistorySave(
+          _includedTagHistoryKey,
+          List<String>.of(_includedTagHistory),
+        );
+      }
+      if (_excludedHistoryChangedWhileLoading ||
+          (histories[1] == null && legacyHistory.isNotEmpty)) {
+        _queueTagHistorySave(
+          _excludedTagHistoryKey,
+          List<String>.of(_excludedTagHistory),
+        );
+      }
+    } on Object catch (error, stackTrace) {
+      debugPrint('Failed to load explore tag history: $error\n$stackTrace');
+      if (mounted) {
+        _showTagHistoryError('タグ履歴を読み込めませんでした');
+      }
+    }
+  }
+
+  List<String> _mergeTagHistory(
+    List<String> current,
+    List<String> stored,
+    bool changedWhileLoading,
+  ) {
+    if (!changedWhileLoading) return stored.take(_tagHistoryLimit).toList();
+    return [
+      ...current,
+      ...stored.where(
+        (storedTag) => !current.any(
+          (tag) => tag.toLowerCase() == storedTag.toLowerCase(),
+        ),
+      ),
+    ].take(_tagHistoryLimit).toList();
+  }
+
+  void _rememberTag(String tag, {required bool isIncluded}) {
+    final key = isIncluded ? _includedTagHistoryKey : _excludedTagHistoryKey;
+    setState(() {
+      final history = isIncluded ? _includedTagHistory : _excludedTagHistory;
+      final updated = [
+        tag,
+        ...history.where(
+          (existing) => existing.toLowerCase() != tag.toLowerCase(),
+        ),
+      ].take(_tagHistoryLimit).toList();
+      if (isIncluded) {
+        _includedHistoryChangedWhileLoading = true;
+        _includedTagHistory = updated;
+      } else {
+        _excludedHistoryChangedWhileLoading = true;
+        _excludedTagHistory = updated;
+      }
+    });
+    _queueTagHistorySave(
+      key,
+      List<String>.of(isIncluded ? _includedTagHistory : _excludedTagHistory),
+    );
+  }
+
+  void _removeTagFromHistory(String tag, {required bool isIncluded}) {
+    final key = isIncluded ? _includedTagHistoryKey : _excludedTagHistoryKey;
+    setState(() {
+      if (isIncluded) {
+        _includedHistoryChangedWhileLoading = true;
+        _includedTagHistory = _includedTagHistory
+            .where((entry) => entry != tag)
+            .toList();
+      } else {
+        _excludedHistoryChangedWhileLoading = true;
+        _excludedTagHistory = _excludedTagHistory
+            .where((entry) => entry != tag)
+            .toList();
+      }
+    });
+    _queueTagHistorySave(
+      key,
+      List<String>.of(isIncluded ? _includedTagHistory : _excludedTagHistory),
+    );
+  }
+
+  Key _tagHistoryEntryKey(String tag, bool isIncluded) =>
+      ValueKey('${isIncluded ? 'included' : 'excluded'}-tag-history:$tag');
+
+  void _queueTagHistorySave(String key, List<String> historyToSave) {
+    _tagHistorySaveQueue = _tagHistorySaveQueue.then((_) async {
+      try {
+        final saved = await widget.preferences.setStringList(
+          key,
+          historyToSave,
+        );
+        if (!saved) {
+          throw StateError('Failed to save explore tag history');
+        }
+      } on Object catch (error, stackTrace) {
+        debugPrint('Failed to save explore tag history: $error\n$stackTrace');
+        if (mounted) {
+          _showTagHistoryError('タグ履歴を保存できませんでした');
+        }
+      }
+    });
+  }
+
+  void _showTagHistoryError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _addTag(
+    String tagText,
+    List<String> tags,
+    TextEditingController controller,
+    bool isIncluded,
+  ) {
+    final tag = tagText.trim();
+    if (tag.isEmpty) return;
+    setState(() {
+      if (!tags.any(
+        (existing) => existing.toLowerCase() == tag.toLowerCase(),
+      )) {
+        tags.add(tag);
+      }
+      controller.clear();
+    });
+    _rememberTag(tag, isIncluded: isIncluded);
+  }
+
+  Widget _buildTagInput({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    required List<String> tags,
+    required List<String> tagHistory,
+    required bool isIncluded,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: controller,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (value) => _addTag(value, tags, controller, isIncluded),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              tooltip: '$labelを追加',
+              icon: const Icon(Icons.add),
+              onPressed: () =>
+                  _addTag(controller.text, tags, controller, isIncluded),
+            ),
+          ),
+        ),
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final tag in tags)
+                  InputChip(
+                    label: Text(tag),
+                    onDeleted: () => setState(() => tags.remove(tag)),
+                  ),
+              ],
+            ),
+          ),
+        if (tagHistory.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '最近使ったタグ',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final tag in tagHistory)
+                      GestureDetector(
+                        key: _tagHistoryEntryKey(tag, isIncluded),
+                        onLongPress: () => _removeTagFromHistory(
+                          tag,
+                          isIncluded: isIncluded,
+                        ),
+                        child: ActionChip(
+                          label: Text(tag),
+                          onPressed: () =>
+                              _addTag(tag, tags, controller, isIncluded),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   // Group the genres by their category.
   late final Map<String, List<GenreMaster>> _groupedGenres = () {
@@ -86,6 +364,12 @@ class _RankingFilterSheetState extends State<RankingFilterSheet> {
                       // リセット
                       _showOnlyOngoing = false;
                       _selectedGenreId = null;
+                      if (widget.showTagFilters) {
+                        _includedTags.clear();
+                        _excludedTags.clear();
+                        _includedTagController.clear();
+                        _excludedTagController.clear();
+                      }
                     }),
                     child: const Text('リセット'),
                   ),
@@ -98,6 +382,8 @@ class _RankingFilterSheetState extends State<RankingFilterSheet> {
                       widget.onApply(
                         showOnlyOngoing: _showOnlyOngoing,
                         selectedGenreId: _selectedGenreId,
+                        includedTags: List.unmodifiable(_includedTags),
+                        excludedTags: List.unmodifiable(_excludedTags),
                       );
                       Navigator.pop(context);
                     },
@@ -133,6 +419,35 @@ class _RankingFilterSheetState extends State<RankingFilterSheet> {
                   ),
 
                   const SizedBox(height: 24),
+
+                  if (widget.showTagFilters) ...[
+                    Text(
+                      '作品タグ',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildTagInput(
+                      label: '含めるタグ',
+                      hint: 'タグを入力して追加',
+                      controller: _includedTagController,
+                      tags: _includedTags,
+                      tagHistory: _includedTagHistory,
+                      isIncluded: true,
+                    ),
+                    const SizedBox(height: 12),
+                    _buildTagInput(
+                      label: '除外するタグ',
+                      hint: 'タグを入力して追加',
+                      controller: _excludedTagController,
+                      tags: _excludedTags,
+                      tagHistory: _excludedTagHistory,
+                      isIncluded: false,
+                    ),
+                    const SizedBox(height: 24),
+                  ],
 
                   // ジャンルセクション
                   Row(

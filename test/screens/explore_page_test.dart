@@ -70,23 +70,24 @@ void main() {
       );
     });
 
-    testWidgets('プロバイダ切替でランキングタブが切り替わる', (tester) async {
+    testWidgets('初期表示はカクヨムで、プロバイダ切替でランキングタブが切り替わる', (tester) async {
       await pumpExplore(tester, offline: true);
 
       await tester.pumpAndSettle();
 
-      // 初期状態はなろう（四半期タブあり）
-      expect(find.text('四半期'), findsOneWidget);
-
-      // カクヨムに切り替える
-      await tester.tap(find.byKey(const Key('app_bar_source_dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('カクヨム').last);
-      await tester.pumpAndSettle();
-
-      // カクヨムのランキング種別（年間タブ）が表示される
+      // 初期状態はカクヨム（年間タブあり）
       expect(find.text('年間'), findsOneWidget);
       expect(find.text('四半期'), findsNothing);
+
+      // なろうに切り替える
+      await tester.tap(find.byKey(const Key('app_bar_source_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('小説家になろう').last);
+      await tester.pumpAndSettle();
+
+      // なろうのランキング種別（四半期タブ）が表示される
+      expect(find.text('四半期'), findsOneWidget);
+      expect(find.text('年間'), findsNothing);
     });
   });
 }

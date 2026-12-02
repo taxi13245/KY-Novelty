@@ -27,7 +27,7 @@ class ExplorePage extends StatefulWidget {
 
 class _ExplorePageState extends State<ExplorePage>
     with TickerProviderStateMixin {
-  NovelSource _source = NovelSource.narou;
+  NovelSource _source = NovelSource.kakuyomu;
   late TabController _tabController;
   NovelSearchQuery _searchQuery = const NovelSearchQuery();
   late final VoidCallback _tabListener;
@@ -147,14 +147,26 @@ class _ExplorePageState extends State<ExplorePage>
         useSafeArea: true,
         builder: (context) => RankingFilterSheet(
           genres: site.genres,
+          preferences: context.services.prefs,
           initialShowOnlyOngoing: currentFilter.showOnlyOngoing,
           initialSelectedGenreId: currentFilter.selectedGenreId,
-          onApply: ({required showOnlyOngoing, required selectedGenreId}) {
-            // Providerの状態を更新
-            _filterFor(currentRankingType)
-              ..setShowOnlyOngoing(value: showOnlyOngoing)
-              ..setSelectedGenreId(selectedGenreId);
-          },
+          initialIncludedTags: currentFilter.includedTags,
+          initialExcludedTags: currentFilter.excludedTags,
+          showTagFilters: true,
+          onApply:
+              ({
+                required showOnlyOngoing,
+                required selectedGenreId,
+                required includedTags,
+                required excludedTags,
+              }) {
+                // Providerの状態を更新
+                _filterFor(currentRankingType)
+                  ..setShowOnlyOngoing(value: showOnlyOngoing)
+                  ..setSelectedGenreId(selectedGenreId)
+                  ..setIncludedTags(includedTags)
+                  ..setExcludedTags(excludedTags);
+              },
         ),
       ),
     );
@@ -413,7 +425,16 @@ class _EnrichedSearchResultsState extends State<_EnrichedSearchResults> {
           children: [
             const Icon(Icons.search_off, size: 64, color: Colors.grey),
             const SizedBox(height: 16),
-            const Text('検索結果がありません'),
+            Text(
+              searchState.hasMore ? '表示できる検索結果がありません' : '検索結果がありません',
+            ),
+            if (searchState.hasMore) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: () => unawaited(widget.search.loadMore()),
+                child: const Text('次の検索結果を読み込む'),
+              ),
+            ],
             const SizedBox(height: 16),
             OutlinedButton(
               onPressed: widget.onModifySearch,
@@ -436,7 +457,7 @@ class _EnrichedSearchResultsState extends State<_EnrichedSearchResults> {
           ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
           width: double.infinity,
           child: Text(
-            '$totalCount 件ヒット',
+            '$totalCount 件ヒット（ブロック除外前）',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),

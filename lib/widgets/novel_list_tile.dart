@@ -68,6 +68,11 @@ class NovelListTile extends StatelessWidget {
       return text != null ? ' • $text' : '';
     }();
 
+    final episodeSuffix =
+        rank != null && item.generalAllNo != null && item.generalAllNo! > 0
+        ? ' • 全${item.generalAllNo}話'
+        : '';
+
     void defaultOnTap() {
       final workId = item.workId ?? item.ncode;
       if (workId != null) {
@@ -185,7 +190,7 @@ class NovelListTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${item.writer} • $genreName$pointSuffix',
+                    '${item.writer} • $genreName$episodeSuffix$pointSuffix',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),

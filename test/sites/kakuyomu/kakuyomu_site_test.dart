@@ -419,6 +419,10 @@ void main() {
         expect(first.end, 1); // RUNNING → 連載中
         // totalReviewPoint 13,730 → allPoint（★表示用）
         expect(first.allPoint, 13730);
+        expect(
+          first.keyword,
+          '異世界 試験 主人公最強 魔法 宮廷魔導師 成り上がり 天才 現地主人公',
+        );
       });
 
       test('rankedWorksクエリが無い場合はFormatExceptionを投げる', () async {

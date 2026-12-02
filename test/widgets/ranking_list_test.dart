@@ -31,6 +31,12 @@ void main() {
     if (filter.selectedGenreId != null) {
       controller.setSelectedGenreId(filter.selectedGenreId);
     }
+    if (filter.includedTags.isNotEmpty) {
+      controller.setIncludedTags(filter.includedTags);
+    }
+    if (filter.excludedTags.isNotEmpty) {
+      controller.setExcludedTags(filter.excludedTags);
+    }
     addTearDown(controller.dispose);
 
     final db = AppDatabase.memory();
@@ -150,6 +156,45 @@ void main() {
       // フィルタリング検証: 連載中の小説のみ表示されること
       expect(find.text('Ongoing Novel'), findsOneWidget);
       expect(find.text('Short Story'), findsNothing);
+    });
+
+    testWidgets('should filter tags with AND and exclude matches', (
+      tester,
+    ) async {
+      final mockNovels = [
+        const NovelInfo(
+          ncode: 'n1',
+          title: 'Matched Novel',
+          keyword: '異世界転生 チート 成り上がり',
+        ),
+        const NovelInfo(
+          ncode: 'n2',
+          title: 'Missing Included Tag',
+          keyword: '異世界転生 成り上がり',
+        ),
+        const NovelInfo(
+          ncode: 'n3',
+          title: 'Excluded Novel',
+          keyword: '異世界転生 チート 成り上がり グロ',
+        ),
+      ];
+
+      when(api.searchNovels(any)).thenAnswer(
+        (_) async => NovelSearchResult(novels: mockNovels, allCount: 3),
+      );
+
+      await pumpRankingList(
+        tester,
+        key: const PageStorageKey('test_tags'),
+        filter: const RankingFilterState(
+          includedTags: ['世界転', 'チー'],
+          excludedTags: ['グ'],
+        ),
+      );
+
+      expect(find.text('Matched Novel'), findsOneWidget);
+      expect(find.text('Missing Included Tag'), findsNothing);
+      expect(find.text('Excluded Novel'), findsNothing);
     });
 
     testWidgets('should refresh list when filter changes dynamically', (
