@@ -176,6 +176,23 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('未読話がない場合は作品名の前に表示しない', (tester) async {
+      await database.addToHistory(
+        const ReadingHistoryCompanion(
+          source: Value(NovelSource.narou),
+          workId: Value(workId),
+          lastEpisodeId: Value(30),
+        ),
+      );
+
+      await pumpLibraryPage(tester);
+
+      expect(find.text('テスト作品'), findsOneWidget);
+      expect(find.text('【0】テスト作品'), findsNothing);
+
+      await unmount(tester);
+    });
+
     testWidgets('狭い画面でもオーバーフローしない', (tester) async {
       tester.view
         ..physicalSize = const Size(320, 640)

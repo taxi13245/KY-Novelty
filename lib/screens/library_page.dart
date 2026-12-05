@@ -190,7 +190,8 @@ class _LibraryPageState extends State<LibraryPage> {
                       final titlePrefix =
                           totalEpisodes != null &&
                               unreadEpisodes != null &&
-                              totalEpisodes > 0
+                              totalEpisodes > 0 &&
+                              unreadEpisodes > 0
                           ? '【$unreadEpisodes】'
                           : '';
 
