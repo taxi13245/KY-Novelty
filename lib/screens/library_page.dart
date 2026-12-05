@@ -191,7 +191,7 @@ class _LibraryPageState extends State<LibraryPage> {
                           totalEpisodes != null &&
                               unreadEpisodes != null &&
                               totalEpisodes > 0
-                          ? '【$unreadEpisodes/$totalEpisodes】'
+                          ? '【$unreadEpisodes】'
                           : '';
 
                       return NovelListTile(

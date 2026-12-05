@@ -168,10 +168,10 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('作品名の前に未読話数と総話数を表示する', (tester) async {
+    testWidgets('作品名の前に未読話数のみを表示する', (tester) async {
       await pumpLibraryPage(tester);
 
-      expect(find.text('【2/30】テスト作品'), findsOneWidget);
+      expect(find.text('【2】テスト作品'), findsOneWidget);
 
       await unmount(tester);
     });
