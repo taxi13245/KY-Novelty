@@ -118,16 +118,16 @@ class _AboutPageState extends State<AboutPage> {
           const SizedBox(height: 32),
           ListTile(
             title: const Text('更新情報'),
-            onTap: () => _launchUrl('https://github.com/L4Ph/Novelty/releases'),
+            onTap: () => _launchUrl('https://github.com/taxi13245/KY-Novelty/releases'),
           ),
           ListTile(
             title: const Text('ソースコード'),
-            onTap: () => _launchUrl('https://github.com/L4Ph/Novelty'),
+            onTap: () => _launchUrl('https://github.com/taxi13245/KY-Novelty'),
           ),
           ListTile(
             title: const Text('ライセンス'),
             onTap: () =>
-                _launchUrl('https://github.com/L4Ph/Novelty/blob/main/LICENSE'),
+                _launchUrl('https://github.com/taxi13245/KY-Novelty/blob/main/LICENSE'),
           ),
           ListTile(
             title: const Text('オープンソースライセンス'),
@@ -142,7 +142,7 @@ class _AboutPageState extends State<AboutPage> {
           ListTile(
             title: const Text('プライバシーポリシー'),
             onTap: () => _launchUrl(
-              'https://github.com/L4Ph/Novelty/blob/main/PRIVACY_POLICY.md',
+              'https://github.com/taxi13245/KY-Novelty/blob/main/PRIVACY_POLICY.md',
             ),
           ),
           ListTile(

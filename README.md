@@ -1,8 +1,11 @@
-# Novelty
+# KY-Novelty
 
-「小説家になろう」「カクヨム」を読むためにゼロから設計した、Flutter製のクロスプラットフォーム小説ビューアーです。
+Noveltyをカクヨム読書に最適化したフォーク。
+作品の除外設定の強化や、更新確認ボタンの追加など、様々な機能追加を行っています。
 
-オフラインファーストで、縦書き表示・高度な検索・ランキング・バックアップに対応しています。
+>「小説家になろう」「カクヨム」を読むためにゼロから設計した、Flutter製のクロスプラットフォーム小説ビューアーです。
+
+>オフラインファーストで、縦書き表示・高度な検索・ランキング・バックアップに対応しています。
 
 ## 主な機能
 
@@ -15,10 +18,11 @@
 
 小説家になろう / カクヨム（`NovelSource` による抽象化で、サイト追加に対応しています）
 
+小説家になろうでの動作確認は行っていません。
+
 ## 入手
 
-- [GitHub Releases](https://github.com/L4Ph/Novelty/releases) からダウンロード
-- [Google Play ベータ](https://play.google.com/apps/testing/moe.l4ph.novelty)（Google グループへの参加が必要）
+- [GitHub Releases](https://github.com/taxi13245/KY-Novelty/releases) からダウンロード
 
 ## 開発
 
@@ -28,8 +32,6 @@ mise run codegen  # コード生成
 mise run run      # アプリ起動
 ```
 
-Android の自動リリースと必要な GitHub Actions secrets については、[Android Release automation](./docs/architecture/android-release.md) を参照してください。
-
 ## ライセンス
 
 - アプリ本体: [PolyForm Noncommercial 1.0.0](./LICENSE)
@@ -37,7 +39,7 @@ Android の自動リリースと必要な GitHub Actions secrets については
 
 ## 不具合報告・要望
 
-[Issue](https://github.com/L4Ph/Novelty/issues) にて受け付けています（プルリクエストは受け付けていません）。
+受け付けていません。
 
 ---
 
@@ -46,3 +48,5 @@ Android の自動リリースと必要な GitHub Actions secrets については
 「カクヨム」は株式会社KADOKAWAのサービスです。
 
 本アプリは各社とは無関係の非公式クライアントアプリです。
+
+フォーク元の[Novelty](https://github.com/L4Ph/Novelty)の作者L4Phに感謝します。

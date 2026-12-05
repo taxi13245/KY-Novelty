@@ -21,8 +21,8 @@ To set up the development environment and run the project, follow these steps:
 ### Setup
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/L4Ph/Novelty.git
-   cd Novelty
+   git clone https://github.com/taxi13245/KY-Novelty.git
+   cd KY-Novelty
    ```
 2. **Install dependencies:**
    ```bash
