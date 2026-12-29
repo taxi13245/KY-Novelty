@@ -53,6 +53,25 @@ class MockPreferencesRepository extends _i1.Mock
           as _i4.Future<_i2.SharedPreferences>);
 
   @override
+  _i4.Future<Map<String, Object?>> getAll() =>
+      (super.noSuchMethod(
+            Invocation.method(#getAll, []),
+            returnValue: _i4.Future<Map<String, Object?>>.value(
+              <String, Object?>{},
+            ),
+          )
+          as _i4.Future<Map<String, Object?>>);
+
+  @override
+  _i4.Future<void> replaceAll(Map<String, Object?>? values) =>
+      (super.noSuchMethod(
+            Invocation.method(#replaceAll, [values]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
   _i4.Future<bool> setInt(String? key, int? value) =>
       (super.noSuchMethod(
             Invocation.method(#setInt, [key, value]),
@@ -72,6 +91,14 @@ class MockPreferencesRepository extends _i1.Mock
   _i4.Future<bool> setString(String? key, String? value) =>
       (super.noSuchMethod(
             Invocation.method(#setString, [key, value]),
+            returnValue: _i4.Future<bool>.value(false),
+          )
+          as _i4.Future<bool>);
+
+  @override
+  _i4.Future<bool> setStringList(String? key, List<String>? value) =>
+      (super.noSuchMethod(
+            Invocation.method(#setStringList, [key, value]),
             returnValue: _i4.Future<bool>.value(false),
           )
           as _i4.Future<bool>);
@@ -107,6 +134,14 @@ class MockPreferencesRepository extends _i1.Mock
             returnValue: _i4.Future<String?>.value(),
           )
           as _i4.Future<String?>);
+
+  @override
+  _i4.Future<List<String>?> getStringList(String? key) =>
+      (super.noSuchMethod(
+            Invocation.method(#getStringList, [key]),
+            returnValue: _i4.Future<List<String>?>.value(),
+          )
+          as _i4.Future<List<String>?>);
 
   @override
   _i4.Future<bool?> getBool(String? key) =>

@@ -5,10 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:novelty/database/database.dart';
+import 'package:novelty/repositories/preferences_repository.dart';
 import 'package:novelty/services/backup_service.dart';
 import 'package:novelty/services/file_picker.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'backup_service_test.mocks.dart';
@@ -64,6 +67,10 @@ class _FakePicker extends FilePicker {
     // user has chosen a destination, which is long after saveFile starts.
     await Future<void>.delayed(const Duration(milliseconds: 10));
     sourceExistedDuringSave = File(sourcePath).existsSync();
+    final destination = saveResult;
+    if (destination != null) {
+      await File(sourcePath).copy(destination);
+    }
     return saveResult;
   }
 }
@@ -120,7 +127,10 @@ void main() {
       final sql = invocation.positionalArguments.first as String;
       final match = RegExp("VACUUM INTO '(.+)'").firstMatch(sql);
       if (match != null) {
-        File(match.group(1)!.replaceAll("''", "'")).writeAsStringSync('backup');
+        final backup = sqlite3.open(match.group(1)!.replaceAll("''", "'"));
+        backup.execute('CREATE TABLE novels (id INTEGER PRIMARY KEY)');
+        backup.userVersion = AppDatabase.currentSchemaVersion;
+        backup.close();
       }
     });
   }
@@ -198,41 +208,104 @@ void main() {
 
         expect(staged.cancelled, isFalse);
         expect(
-          staged.pendingFilePath,
-          '${root.path}/novelty.db.import_pending',
+          p.normalize(staged.pendingFilePath!),
+          p.normalize('${root.path}/novelty.db.import_pending'),
         );
         expect(File(staged.pendingFilePath!).existsSync(), isTrue);
         // The picked copy is the caller's to clean up.
         expect(File(path).existsSync(), isFalse);
       });
+
+      test('reads all preferences from a backup', () async {
+        final path = writeDatabase('settings_backup.db');
+        final database = sqlite3.open(path);
+        database.execute(
+          'CREATE TABLE _novelty_preferences '
+          '(key TEXT PRIMARY KEY, type TEXT NOT NULL, value TEXT NOT NULL)',
+        );
+        database.execute(
+          'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
+          <Object?>['theme_mode', 'int', '2'],
+        );
+        database.execute(
+          'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
+          <Object?>['is_vertical', 'bool', '1'],
+        );
+        database.execute(
+          'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
+          <Object?>['blocked_writer_names', 'string_list', '["Alice","Bob"]'],
+        );
+        database.close();
+        final service = BackupService(db, picker: _FakePicker(toPick: path));
+
+        final staged = await service.stageImport();
+
+        expect(
+          staged.importedPreferences,
+          <String, Object?>{
+            'theme_mode': 2,
+            'is_vertical': true,
+            'blocked_writer_names': <String>['Alice', 'Bob'],
+          },
+        );
+      });
     });
 
     group('exportDatabaseToFile', () {
-      test('writes a consistent copy and hands it to the picker', () async {
-        stubVacuumInto();
-        final picker = _FakePicker(saveResult: 'backup_saved.db');
-        final service = BackupService(db, picker: picker);
+      test(
+        'exports preferences and imports them back from the saved file',
+        () async {
+          SharedPreferences.setMockInitialValues({
+            'theme_mode': 2,
+            'font_size': 19.5,
+            'is_vertical': true,
+            'blocked_writer_names': <String>['Alice', 'Bob'],
+          });
+          stubVacuumInto();
+          final exportedPath = '${root.path}/exported_backup.db';
+          final picker = _FakePicker(saveResult: exportedPath);
+          final service = BackupService(
+            db,
+            picker: picker,
+            preferences: PreferencesRepository(),
+          );
 
-        final saved = await service.exportDatabaseToFile();
+          final saved = await service.exportDatabaseToFile();
 
-        expect(saved, equals('backup_saved.db'));
-        expect(picker.savedSourcePath, isNotNull);
-        // Regression: returning the Future without awaiting it ran the
-        // `finally` (which deletes the temp file) before the picker copied it.
-        expect(picker.sourceExistedDuringSave, isTrue);
-        expect(
-          picker.savedSuggestedName,
-          matches(
-            RegExp(
-              r'^novelty_backup_\d{8}_\d{6}_v'
-              '${AppDatabase.currentSchemaVersion}'
-              r'\.db$',
+          expect(saved, equals(exportedPath));
+          expect(picker.savedSourcePath, isNotNull);
+          // Regression: returning the Future without awaiting it ran the
+          // `finally` (which deletes the temp file) before the picker copied it.
+          expect(picker.sourceExistedDuringSave, isTrue);
+          expect(
+            picker.savedSuggestedName,
+            matches(
+              RegExp(
+                r'^novelty_backup_\d{8}_\d{6}_v'
+                '${AppDatabase.currentSchemaVersion}'
+                r'\.db$',
+              ),
             ),
-          ),
-        );
-        // The temporary copy is removed once the picker has it.
-        expect(File(picker.savedSourcePath!).existsSync(), isFalse);
-      });
+          );
+          // The temporary copy is removed once the picker has it.
+          expect(File(picker.savedSourcePath!).existsSync(), isFalse);
+
+          final importService = BackupService(
+            db,
+            picker: _FakePicker(toPick: exportedPath),
+          );
+          final staged = await importService.stageImport();
+          expect(
+            staged.importedPreferences,
+            <String, Object?>{
+              'theme_mode': 2,
+              'font_size': 19.5,
+              'is_vertical': true,
+              'blocked_writer_names': <String>['Alice', 'Bob'],
+            },
+          );
+        },
+      );
     });
   });
 }

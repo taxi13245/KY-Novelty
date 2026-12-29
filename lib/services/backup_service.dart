@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:novelty/database/database.dart';
+import 'package:novelty/repositories/preferences_repository.dart';
 import 'package:novelty/services/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -11,14 +13,23 @@ import 'package:sqlite3/sqlite3.dart';
 /// データベース全体のエクスポート・インポート機能を提供
 class BackupService {
   /// コンストラクタ
-  BackupService(this._database, {FilePicker? picker})
-    : _picker = picker ?? FilePicker();
+  BackupService(
+    this._database, {
+    FilePicker? picker,
+    PreferencesRepository? preferences,
+  }) : _preferences = preferences,
+       _picker = picker ?? FilePicker();
 
   /// データベースインスタンス
   final AppDatabase _database;
 
   /// 保存先/復元元を選ぶプラットフォーム実装。
   final FilePicker _picker;
+
+  /// 設定値のバックアップ元・復元先。
+  final PreferencesRepository? _preferences;
+
+  static const _preferencesTable = '_novelty_preferences';
 
   /// 現在のスキーマバージョン
   /// AppDatabase.currentSchemaVersion と常に同期させることで、
@@ -43,8 +54,10 @@ class BackupService {
     final cacheDirectory = await getTemporaryDirectory();
     final tempFile = File(p.join(cacheDirectory.path, fileName));
     try {
+      await _deleteQuietly(tempFile);
       final escapedPath = tempFile.path.replaceAll("'", "''");
       await _database.customStatement("VACUUM INTO '$escapedPath'");
+      await _embedPreferences(tempFile);
       return await _picker.saveFile(
         sourcePath: tempFile.path,
         suggestedName: fileName,
@@ -79,6 +92,7 @@ class BackupService {
 
     try {
       await dbFile.copy(tempFile.path);
+      await _embedPreferences(tempFile);
       return await _picker.saveFile(
         sourcePath: tempFile.path,
         suggestedName: fileName,
@@ -137,9 +151,128 @@ class BackupService {
         rethrow;
       }
 
-      return ImportStagedResult(pendingFilePath: pendingFile.path);
+      return ImportStagedResult(
+        pendingFilePath: pendingFile.path,
+        importedPreferences: _readPreferences(pendingFile),
+      );
     } finally {
       await _deleteQuietly(picked);
+    }
+  }
+
+  /// バックアップSQLiteにSharedPreferencesの全値を埋め込む。
+  Future<void> _embedPreferences(File file) async {
+    final preferences = _preferences;
+    if (preferences == null) return;
+
+    final values = await preferences.getAll();
+    final db = sqlite3.open(file.path);
+    try {
+      db
+        ..execute(
+          'CREATE TABLE IF NOT EXISTS $_preferencesTable '
+          '(key TEXT PRIMARY KEY, type TEXT NOT NULL, value TEXT NOT NULL)',
+        )
+        ..execute('DELETE FROM $_preferencesTable')
+        ..execute('BEGIN');
+      for (final entry in values.entries) {
+        final encoded = _encodePreference(entry.value);
+        db.execute(
+          'INSERT INTO $_preferencesTable (key, type, value) VALUES (?, ?, ?)',
+          <Object?>[entry.key, encoded.$1, encoded.$2],
+        );
+      }
+      db.execute('COMMIT');
+    } on Object {
+      try {
+        db.execute('ROLLBACK');
+      } on Object {
+        // 失敗時は元の例外をスローする。
+      }
+      rethrow;
+    } finally {
+      db.close();
+    }
+  }
+
+  /// バックアップに設定テーブルがあれば全値を読み出す。
+  /// テーブルがなければ、旧形式なのでnullを返す。
+  Map<String, Object?>? _readPreferences(File file) {
+    Database? db;
+    try {
+      db = sqlite3.open(file.path, mode: OpenMode.readOnly);
+      final table = db.select(
+        'SELECT 1 FROM sqlite_master '
+        "WHERE type = 'table' AND name = ?",
+        <Object?>[_preferencesTable],
+      );
+      if (table.isEmpty) return null;
+
+      final values = <String, Object?>{};
+      for (final row in db.select(
+        'SELECT key, type, value FROM $_preferencesTable',
+      )) {
+        values[row['key'] as String] = _decodePreference(
+          row['type'] as String,
+          row['value'] as String,
+        );
+      }
+      return values;
+    } finally {
+      db?.close();
+    }
+  }
+
+  (String, String) _encodePreference(Object? value) {
+    if (value is bool) {
+      return ('bool', value ? '1' : '0');
+    }
+    if (value is int) {
+      return ('int', value.toString());
+    }
+    if (value is double) {
+      return ('double', value.toString());
+    }
+    if (value is String) {
+      return ('string', value);
+    }
+    if (value is List<String>) {
+      return ('string_list', jsonEncode(value));
+    }
+    throw FormatException('未対応の設定値です: ${value.runtimeType}');
+  }
+
+  Object? _decodePreference(String type, String value) {
+    switch (type) {
+      case 'bool':
+        if (value != '0' && value != '1') {
+          throw const FormatException('バックアップのbool設定が壊れています');
+        }
+        return value == '1';
+      case 'int':
+        final parsed = int.tryParse(value);
+        if (parsed == null) {
+          throw const FormatException('バックアップのint設定が壊れています');
+        }
+        return parsed;
+      case 'double':
+        final parsed = double.tryParse(value);
+        if (parsed == null) {
+          throw const FormatException('バックアップのdouble設定が壊れています');
+        }
+        return parsed;
+      case 'string':
+        return value;
+      case 'string_list':
+        final parsed = jsonDecode(value);
+        if (parsed is! List || parsed.any((item) => item is! String)) {
+          throw const FormatException(
+            'バックアップの文字列リスト設定が壊れています',
+          );
+        }
+        return parsed.cast<String>();
+      default:
+        throw FormatException('未対応の設定型です: $type');
     }
   }
 
@@ -295,6 +428,7 @@ class ImportStagedResult {
   const ImportStagedResult({
     this.cancelled = false,
     this.pendingFilePath,
+    this.importedPreferences,
   });
 
   /// ファイル選択がキャンセルされたかどうか
@@ -302,4 +436,8 @@ class ImportStagedResult {
 
   /// ステージング済みファイルのパス(キャンセル時はnull)
   final String? pendingFilePath;
+
+  /// バックアップに保存された設定値。
+  /// 設定テーブルがない旧形式のバックアップではnull。
+  final Map<String, Object?>? importedPreferences;
 }

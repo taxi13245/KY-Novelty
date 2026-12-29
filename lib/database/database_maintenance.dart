@@ -18,10 +18,17 @@ class DatabaseMaintenanceIdle extends DatabaseMaintenanceState {
 /// What an import swap (replacing the database file) needs.
 class ImportSwapPayload {
   /// Creates the payload.
-  const ImportSwapPayload({required this.pendingFilePath});
+  const ImportSwapPayload({
+    required this.pendingFilePath,
+    this.importedPreferences,
+  });
 
   /// Path of the staged replacement file.
   final String pendingFilePath;
+
+  /// バックアップに保存されたSharedPreferences。
+  /// 旧形式のバックアップには含まれないためnull。
+  final Map<String, Object?>? importedPreferences;
 }
 
 /// A maintenance operation is running.
@@ -49,13 +56,21 @@ class DatabaseMaintenanceBusy extends DatabaseMaintenanceState {
 /// Shown once in a snackbar after re-initialisation, then consumed.
 class ImportSwapResult {
   /// Creates the result.
-  const ImportSwapResult({required this.success, this.error});
+  const ImportSwapResult({
+    required this.success,
+    this.error,
+    this.settingsRestored,
+  });
 
   /// Whether the swap succeeded.
   final bool success;
 
   /// The failure, when it did not.
   final String? error;
+
+  /// Whether this backup included settings and they were restored.
+  /// Null when the result was created without settings information.
+  final bool? settingsRestored;
 }
 
 /// Owns the state of database maintenance operations.

@@ -157,7 +157,14 @@ class _MyAppState extends State<MyApp> {
       await closeAppDatabaseSafely(old.db);
       old.repository.dispose();
       try {
-        await BackupService(old.db).applyImportSwap(payload.pendingFilePath);
+        await BackupService(
+          old.db,
+          preferences: _prefs,
+        ).applyImportSwap(payload.pendingFilePath);
+        if (payload.importedPreferences != null) {
+          await _prefs.replaceAll(payload.importedPreferences!);
+          await _settings.load();
+        }
       } on Object catch (e) {
         error = e;
       }
@@ -171,7 +178,10 @@ class _MyAppState extends State<MyApp> {
       appRouter.reset();
       _maintenance.finishImportSwap(
         result: error == null
-            ? const ImportSwapResult(success: true)
+            ? ImportSwapResult(
+                success: true,
+                settingsRestored: payload.importedPreferences != null,
+              )
             : ImportSwapResult(success: false, error: error.toString()),
       );
     });
@@ -225,6 +235,7 @@ class _MyAppState extends State<MyApp> {
                     label: 'データベースをエクスポートしています…',
                     task: () => BackupService(
                       services.db,
+                      preferences: services.prefs,
                     ).exportDatabaseFileDirectly(),
                   );
                 },
@@ -391,7 +402,10 @@ class _ImportSwapResultHandlerState extends State<ImportSwapResultHandler> {
       SnackBar(
         content: Text(
           result.success
-              ? 'データベースの復元が完了しました'
+              ? result.settingsRestored == false
+                    ? 'データベースの復元が完了しました。'
+                          'このバックアップには設定が含まれていないため、現在の設定を維持しました'
+                    : 'データベースと設定の復元が完了しました'
               : 'データベースの復元に失敗しました。'
                     '元のデータに復元済みです: ${result.error}',
         ),

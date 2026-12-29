@@ -55,6 +55,29 @@ void main() {
       expect(settings.value!.isVertical, equals(true));
     });
 
+    test('should replace all preferences from a backup', () async {
+      SharedPreferences.setMockInitialValues({
+        'old_setting': 'old',
+      });
+      final preferences = PreferencesRepository();
+
+      await preferences.replaceAll(<String, Object?>{
+        'theme_mode': 2,
+        'is_vertical': true,
+        'font_size': 18.5,
+        'label': 'backup',
+        'blocked_writer_names': <String>['Alice', 'Bob'],
+      });
+
+      final restored = await preferences.getAll();
+      expect(restored['old_setting'], isNull);
+      expect(restored['theme_mode'], 2);
+      expect(restored['is_vertical'], true);
+      expect(restored['font_size'], 18.5);
+      expect(restored['label'], 'backup');
+      expect(restored['blocked_writer_names'], <String>['Alice', 'Bob']);
+    });
+
     test('should load blocked user IDs', () async {
       SharedPreferences.setMockInitialValues({
         'blocked_user_ids': ['123', '456'],

@@ -30,7 +30,8 @@ class _DataStoragePageState extends State<DataStoragePage> {
   /// インポートでDBインスタンスが差し替わるため、
   /// Built from the current connection on each use.
   BackupService get _backupService =>
-      widget.backupService ?? BackupService(context.services.db);
+      widget.backupService ??
+      BackupService(context.services.db, preferences: context.services.prefs);
 
   DatabaseMaintenanceController get _maintenance =>
       context.services.maintenance;
@@ -69,7 +70,7 @@ class _DataStoragePageState extends State<DataStoragePage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
-            'すべてのデータ(ライブラリ、履歴、ダウンロード済み小説)をバックアップ・復元します',
+            'すべてのデータ（ライブラリ、履歴、ダウンロード済み小説）と設定をバックアップ・復元します',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).textTheme.bodySmall?.color,
             ),
@@ -79,13 +80,13 @@ class _DataStoragePageState extends State<DataStoragePage> {
           ListTile(
             leading: const Icon(Icons.save_alt),
             title: const Text('データベースをエクスポート'),
-            subtitle: const Text('すべてのデータをバックアップファイルに保存'),
+            subtitle: const Text('データと設定をバックアップファイルに保存'),
             onTap: _exportDatabase,
           ),
           ListTile(
             leading: const Icon(Icons.upload_file),
             title: const Text('データベースをインポート'),
-            subtitle: const Text('バックアップファイルからすべてのデータを復元'),
+            subtitle: const Text('バックアップファイルからデータと設定を復元'),
             onTap: _importDatabase,
           ),
         ] else
@@ -269,7 +270,10 @@ class _DataStoragePageState extends State<DataStoragePage> {
     // 結果は再初期化後にスナックバーで通知される
     // (through DatabaseMaintenanceController).
     _maintenance.startImportSwap(
-      payload: ImportSwapPayload(pendingFilePath: staged.pendingFilePath!),
+      payload: ImportSwapPayload(
+        pendingFilePath: staged.pendingFilePath!,
+        importedPreferences: staged.importedPreferences,
+      ),
     );
   }
 
@@ -280,7 +284,7 @@ class _DataStoragePageState extends State<DataStoragePage> {
       builder: (context) => AlertDialog(
         title: const Text('データベースを復元しますか?'),
         content: const Text(
-          '現在のすべてのデータが置き換えられます。\n'
+          '現在のすべてのデータと設定が置き換えられます。\n'
           'この操作は取り消せません。\n\n'
           '続行しますか?',
         ),
