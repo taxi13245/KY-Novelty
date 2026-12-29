@@ -257,7 +257,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getStringList('blocked_writer_names'), ['sty']);
+      expect(prefs.getStringList('blocked_writer_names'), ['Sty']);
 
       await tester.tap(find.byIcon(Icons.more_vert));
       await tester.pumpAndSettle();

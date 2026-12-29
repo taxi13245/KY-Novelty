@@ -159,7 +159,7 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
         userId != null && settings.blockedUserIds.contains(userId),
       NovelSource.kakuyomu =>
         writer != null &&
-            settings.blockedWriterNames.contains(normalizeAuthorName(writer)),
+            isWriterNameBlocked(settings.blockedWriterNames, writer),
     };
 
     try {
@@ -431,8 +431,10 @@ class _NovelDetailPageState extends State<NovelDetailPage> {
                             ),
                       NovelSource.kakuyomu =>
                         writer != null &&
-                            context.services.settings.blockedWriterNames
-                                .contains(normalizeAuthorName(writer)),
+                            isWriterNameBlocked(
+                              context.services.settings.blockedWriterNames,
+                              writer,
+                            ),
                     };
                     return [
                       PopupMenuItem(

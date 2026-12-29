@@ -377,7 +377,7 @@ class RankingController extends ChangeNotifier {
         final writer = novel.writer;
         if (novel.source == NovelSource.kakuyomu &&
             writer != null &&
-            blockedWriterNames.contains(normalizeAuthorName(writer))) {
+            isWriterNameBlocked(blockedWriterNames, writer)) {
           return false;
         }
         if (filter.showOnlyOngoing) {
@@ -448,7 +448,7 @@ class RankingController extends ChangeNotifier {
       final writer = novel.writer;
       if (novel.source == NovelSource.kakuyomu &&
           writer != null &&
-          blockedWriterNames.contains(normalizeAuthorName(writer))) {
+          isWriterNameBlocked(blockedWriterNames, writer)) {
         return false;
       }
       if (filter.showOnlyOngoing) {

@@ -127,10 +127,10 @@ void main() {
       final sql = invocation.positionalArguments.first as String;
       final match = RegExp("VACUUM INTO '(.+)'").firstMatch(sql);
       if (match != null) {
-        final backup = sqlite3.open(match.group(1)!.replaceAll("''", "'"));
-        backup.execute('CREATE TABLE novels (id INTEGER PRIMARY KEY)');
-        backup.userVersion = AppDatabase.currentSchemaVersion;
-        backup.close();
+        sqlite3.open(match.group(1)!.replaceAll("''", "'"))
+          ..execute('CREATE TABLE novels (id INTEGER PRIMARY KEY)')
+          ..userVersion = AppDatabase.currentSchemaVersion
+          ..close();
       }
     });
   }
@@ -218,24 +218,24 @@ void main() {
 
       test('reads all preferences from a backup', () async {
         final path = writeDatabase('settings_backup.db');
-        final database = sqlite3.open(path);
-        database.execute(
-          'CREATE TABLE _novelty_preferences '
-          '(key TEXT PRIMARY KEY, type TEXT NOT NULL, value TEXT NOT NULL)',
-        );
-        database.execute(
-          'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
-          <Object?>['theme_mode', 'int', '2'],
-        );
-        database.execute(
-          'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
-          <Object?>['is_vertical', 'bool', '1'],
-        );
-        database.execute(
-          'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
-          <Object?>['blocked_writer_names', 'string_list', '["Alice","Bob"]'],
-        );
-        database.close();
+        sqlite3.open(path)
+          ..execute(
+            'CREATE TABLE _novelty_preferences '
+            '(key TEXT PRIMARY KEY, type TEXT NOT NULL, value TEXT NOT NULL)',
+          )
+          ..execute(
+            'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
+            <Object?>['theme_mode', 'int', '2'],
+          )
+          ..execute(
+            'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
+            <Object?>['is_vertical', 'bool', '1'],
+          )
+          ..execute(
+            'INSERT INTO _novelty_preferences VALUES (?, ?, ?)',
+            <Object?>['blocked_writer_names', 'string_list', '["Alice","Bob"]'],
+          )
+          ..close();
         final service = BackupService(db, picker: _FakePicker(toPick: path));
 
         final staged = await service.stageImport();
@@ -274,18 +274,19 @@ void main() {
 
           expect(saved, equals(exportedPath));
           expect(picker.savedSourcePath, isNotNull);
-          // Regression: returning the Future without awaiting it ran the
-          // `finally` (which deletes the temp file) before the picker copied it.
+          // The finally block must not delete the temp file before the copy.
           expect(picker.sourceExistedDuringSave, isTrue);
+          final backupNamePattern = RegExp(
+            r'^novelty_backup_\d{8}_\d{6}_v\d+\.db$',
+          );
           expect(
             picker.savedSuggestedName,
-            matches(
-              RegExp(
-                r'^novelty_backup_\d{8}_\d{6}_v'
-                '${AppDatabase.currentSchemaVersion}'
-                r'\.db$',
-              ),
-            ),
+            matches(backupNamePattern),
+          );
+          const versionSuffix = '_v${AppDatabase.currentSchemaVersion}.db';
+          expect(
+            picker.savedSuggestedName,
+            endsWith(versionSuffix),
           );
           // The temporary copy is removed once the picker has it.
           expect(File(picker.savedSourcePath!).existsSync(), isFalse);

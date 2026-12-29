@@ -305,7 +305,7 @@ class NovelSearchController extends ChangeNotifier {
         final writer = novel.writer;
         if (novel.source == NovelSource.kakuyomu &&
             writer != null &&
-            blockedWriterNames.contains(normalizeAuthorName(writer))) {
+            isWriterNameBlocked(blockedWriterNames, writer)) {
           return false;
         }
         return true;

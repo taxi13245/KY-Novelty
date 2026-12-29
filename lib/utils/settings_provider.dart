@@ -9,6 +9,14 @@ import 'package:tiny_state/tiny_state.dart';
 String normalizeAuthorName(String authorName) =>
     authorName.trim().toLowerCase();
 
+/// Checks a saved writer name without regard to casing or surrounding spaces.
+bool isWriterNameBlocked(Iterable<String> blockedWriterNames, String writer) {
+  final normalizedWriter = normalizeAuthorName(writer);
+  return blockedWriterNames.any(
+    (blockedWriter) => normalizeAuthorName(blockedWriter) == normalizedWriter,
+  );
+}
+
 @immutable
 /// The settings the app runs with.
 class AppSettings {

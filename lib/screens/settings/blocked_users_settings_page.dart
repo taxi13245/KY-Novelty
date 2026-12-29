@@ -116,8 +116,9 @@ class BlockedUsersSettingsPage extends StatelessWidget {
           }
           await settings.setUserBlocked(userId: userId, isBlocked: true);
         case NovelSource.kakuyomu:
-          final exists = settings.blockedWriterNames.any(
-            (name) => normalizeAuthorName(name) == normalizeAuthorName(user.$2),
+          final exists = isWriterNameBlocked(
+            settings.blockedWriterNames,
+            user.$2,
           );
           if (exists) {
             _showMessage(context, 'この作者はすでにブロックされています');

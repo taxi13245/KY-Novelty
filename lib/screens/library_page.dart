@@ -270,9 +270,11 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted) return;
       final message = failures.isEmpty
           ? '更新を確認しました（$successCount作品、うち最新$newEpisodeCount話）'
-          : '更新確認: 成功 $successCount作品、失敗 ${failures.length}作品、'
-                'うち最新$newEpisodeCount話'
-                '\n${failures.first}';
+          : [
+              '更新確認: 成功 $successCount作品、失敗 ${failures.length}作品、',
+              'うち最新$newEpisodeCount話\n',
+              failures.first,
+            ].join();
       messenger.showSnackBar(SnackBar(content: Text(message)));
     } on Object catch (error) {
       if (!mounted) return;
