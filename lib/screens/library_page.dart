@@ -243,6 +243,7 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final novels = await services.db.getLibraryNovels();
       var successCount = 0;
+      var newEpisodeCount = 0;
       final failures = <String>[];
       for (final novel in novels) {
         try {
@@ -251,6 +252,16 @@ class _LibraryPageState extends State<LibraryPage> {
             novel.workId,
           );
           successCount++;
+          final refreshedNovel = await services.db.getNovel(
+            novel.source,
+            novel.workId,
+          );
+          final previousEpisodeCount = novel.generalAllNo;
+          final refreshedEpisodeCount = refreshedNovel?.generalAllNo;
+          if (previousEpisodeCount != null && refreshedEpisodeCount != null) {
+            final addedEpisodes = refreshedEpisodeCount - previousEpisodeCount;
+            if (addedEpisodes > 0) newEpisodeCount += addedEpisodes;
+          }
         } on Object catch (error) {
           failures.add('${novel.title ?? novel.workId}: $error');
         }
@@ -258,8 +269,9 @@ class _LibraryPageState extends State<LibraryPage> {
 
       if (!mounted) return;
       final message = failures.isEmpty
-          ? '更新を確認しました（$successCount作品）'
-          : '更新確認: 成功 $successCount作品、失敗 ${failures.length}作品'
+          ? '更新を確認しました（$successCount作品、うち最新$newEpisodeCount話）'
+          : '更新確認: 成功 $successCount作品、失敗 ${failures.length}作品、'
+                'うち最新$newEpisodeCount話'
                 '\n${failures.first}';
       messenger.showSnackBar(SnackBar(content: Text(message)));
     } on Object catch (error) {

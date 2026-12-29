@@ -21,13 +21,16 @@ class _RecordingNovelRepository extends NovelRepository {
     required super.apiService,
     required super.settings,
     required super.db,
+    this.onRefresh,
   });
 
   final refreshedWorkIds = <String>[];
+  final Future<void> Function()? onRefresh;
 
   @override
   Future<void> refreshNovelInfo(NovelSource source, String workId) async {
     refreshedWorkIds.add(workId);
+    await onRefresh?.call();
   }
 }
 
@@ -251,6 +254,13 @@ void main() {
         apiService: ApiService(),
         settings: settings,
         db: database,
+        onRefresh: () => database.insertNovel(
+          const NovelInfo(
+            ncode: workId,
+            title: 'テスト作品',
+            generalAllNo: 32,
+          ).toDbCompanion(),
+        ),
       );
       await pumpLibraryPage(tester, repository: repository);
 
@@ -258,7 +268,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.refreshedWorkIds, [workId]);
-      expect(find.text('更新を確認しました（1作品）'), findsOneWidget);
+      expect(
+        find.text('更新を確認しました（1作品、うち最新2話）'),
+        findsOneWidget,
+      );
 
       await unmount(tester);
       repository.dispose();
