@@ -15,6 +15,7 @@ class NovelListTile extends StatelessWidget {
     this.rank,
     this.onTap,
     this.onLongPress,
+    this.onRead,
     this.enrichedData,
     this.titlePrefix = '',
   });
@@ -36,6 +37,9 @@ class NovelListTile extends StatelessWidget {
 
   /// 長押し時のコールバック。
   final VoidCallback? onLongPress;
+
+  /// 「読む」ボタン押下時のコールバック。
+  final VoidCallback? onRead;
 
   @override
   Widget build(BuildContext context) {
@@ -169,26 +173,59 @@ class NovelListTile extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // ライブラリ登録状態のハートアイコン
-                      if (enrichedData?.isInLibrary ?? false) ...[
-                        Icon(
-                          Icons.favorite,
-                          size: 16,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      // Status Badge
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: statusDecoration,
-                        child: Text(
-                          statusLabel,
-                          style: statusStyle,
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // ライブラリ登録状態のハートアイコン
+                              if (enrichedData?.isInLibrary ?? false) ...[
+                                Icon(
+                                  Icons.favorite,
+                                  size: 16,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              // Status Badge
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: statusDecoration,
+                                child: Text(
+                                  statusLabel,
+                                  style: statusStyle,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (onRead != null) ...[
+                            const SizedBox(height: 4),
+                            TextButton(
+                              onPressed: onRead,
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(72, 36),
+                                maximumSize: const Size(88, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.menu_book, size: 16),
+                                  SizedBox(width: 4),
+                                  Text('読む'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),

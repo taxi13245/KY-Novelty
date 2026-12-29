@@ -6,6 +6,8 @@ import 'package:novelty/database/database.dart';
 import 'package:novelty/models/novel_info.dart';
 import 'package:novelty/repositories/novel_repository.dart';
 import 'package:novelty/repositories/preferences_repository.dart';
+import 'package:novelty/router/app_router.dart';
+import 'package:novelty/router/destinations.dart';
 import 'package:novelty/screens/library_page.dart';
 import 'package:novelty/services/api_service.dart';
 import 'package:novelty/sites/novel_source.dart';
@@ -38,6 +40,7 @@ void main() {
     const workId = 'n1234ab';
 
     setUp(() async {
+      appRouter.overlays.clear();
       database = AppDatabase.memory();
       await database.insertNovel(
         const NovelInfo(
@@ -65,6 +68,7 @@ void main() {
     });
 
     tearDown(() async {
+      appRouter.overlays.clear();
       await database.close();
     });
 
@@ -172,6 +176,26 @@ void main() {
       await pumpLibraryPage(tester);
 
       expect(find.text('【2】テスト作品'), findsOneWidget);
+
+      await unmount(tester);
+    });
+
+    testWidgets('読むボタンから作品詳細を経由せず最終閲覧話を開く', (
+      tester,
+    ) async {
+      await pumpLibraryPage(tester);
+
+      await tester.tap(find.text('読む'));
+      await tester.pump();
+
+      expect(
+        appRouter.overlays.top,
+        const NovelEpisodeDest(
+          source: NovelSource.narou,
+          workId: workId,
+          episode: 28,
+        ),
+      );
 
       await unmount(tester);
     });

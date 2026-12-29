@@ -198,6 +198,21 @@ class _LibraryPageState extends State<LibraryPage> {
                       return NovelListTile(
                         item: novel.toModel(),
                         titlePrefix: titlePrefix,
+                        onRead: () {
+                          final workId = novel.workId;
+                          final isShortStory =
+                              novel.novelType == 2 || novel.generalAllNo == 1;
+                          final targetEpisode = isShortStory
+                              ? 1
+                              : (entry.lastReadEpisode ?? 1);
+                          appRouter.pushOverlay(
+                            NovelEpisodeDest(
+                              source: novel.source,
+                              workId: workId,
+                              episode: targetEpisode,
+                            ),
+                          );
+                        },
                         onLongPress: () =>
                             _removeFromLibrary(context, repository, novel),
                       );

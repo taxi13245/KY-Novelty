@@ -205,6 +205,35 @@ void main() {
   });
 
   group('widget integration', () {
+    testWidgets('onRead を指定するとステータスの下に読むボタンを表示する', (
+      tester,
+    ) async {
+      var readCount = 0;
+      const item = NovelInfo(
+        ncode: 'N1234AB',
+        title: 'テスト連載小説',
+        novelType: 1,
+        end: 1,
+        genreId: '1',
+        writer: 'テスト作者',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NovelListTile(
+              item: item,
+              onRead: () => readCount++,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('読む'), findsOneWidget);
+      await tester.tap(find.text('読む'));
+      expect(readCount, 1);
+    });
+
     group('genre name', () {
       testWidgets('カクヨムのジャンルIDをサイトのマスタデータから解決する', (
         tester,
