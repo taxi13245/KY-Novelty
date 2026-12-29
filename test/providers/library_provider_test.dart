@@ -13,27 +13,30 @@ void main() {
   setUp(() => mockDatabase = MockAppDatabase());
 
   group('watchLibraryNovels', () {
-    final testNovels = [
-      Novel(
-        source: NovelSource.narou,
-        workId: 'n1234ab',
-        title: 'テスト小説1',
-        writer: 'テスト作者1',
-        story: 'あらすじ1',
-        novelType: 1,
-        end: 0,
-        generalAllNo: 10,
-        cachedAt: DateTime.now().millisecondsSinceEpoch,
-        isPrivate: false,
+    final testEntries = [
+      LibraryNovelEntry(
+        novel: Novel(
+          source: NovelSource.narou,
+          workId: 'n1234ab',
+          title: 'テスト小説1',
+          writer: 'テスト作者1',
+          story: 'あらすじ1',
+          novelType: 1,
+          end: 0,
+          generalAllNo: 10,
+          cachedAt: DateTime.now().millisecondsSinceEpoch,
+          isPrivate: false,
+        ),
+        lastReadEpisode: null,
       ),
     ];
 
     test('returns the library stream of the given database', () async {
       when(
         mockDatabase.watchLibraryNovels(),
-      ).thenAnswer((_) => Stream.fromIterable([testNovels]));
+      ).thenAnswer((_) => Stream.fromIterable([testEntries]));
 
-      expect(await watchLibraryNovels(mockDatabase).first, equals(testNovels));
+      expect(await watchLibraryNovels(mockDatabase).first, equals(testEntries));
       verify(mockDatabase.watchLibraryNovels()).called(1);
     });
 

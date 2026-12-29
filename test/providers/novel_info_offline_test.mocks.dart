@@ -452,12 +452,12 @@ class MockAppDatabase extends _i1.Mock implements _i3.AppDatabase {
           as _i5.Future<List<_i3.Novel>>);
 
   @override
-  _i5.Stream<List<_i3.Novel>> watchLibraryNovels() =>
+  _i5.Stream<List<_i3.LibraryNovelEntry>> watchLibraryNovels() =>
       (super.noSuchMethod(
             Invocation.method(#watchLibraryNovels, []),
-            returnValue: _i5.Stream<List<_i3.Novel>>.empty(),
+            returnValue: _i5.Stream<List<_i3.LibraryNovelEntry>>.empty(),
           )
-          as _i5.Stream<List<_i3.Novel>>);
+          as _i5.Stream<List<_i3.LibraryNovelEntry>>);
 
   @override
   _i5.Future<bool> isInLibrary(_i13.NovelSource? source, String? workId) =>
