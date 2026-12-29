@@ -371,21 +371,23 @@ class _NovelPageState extends State<NovelPage> {
       if (index == 0) {
         // Previous episode.
         setState(() => _currentEpisode--);
+        final targetPage = _getInitialPage(_currentEpisode);
         _updateHistory(novelInfo, _currentEpisode);
         _syncEpisodeList();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (pageController.hasClients) {
-            pageController.jumpToPage(1);
+            pageController.jumpToPage(targetPage);
           }
         });
       } else if (index == 2) {
         // Next episode.
         setState(() => _currentEpisode++);
+        final targetPage = _getInitialPage(_currentEpisode);
         _updateHistory(novelInfo, _currentEpisode);
         _syncEpisodeList();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (pageController.hasClients) {
-            pageController.jumpToPage(1);
+            pageController.jumpToPage(targetPage);
           }
         });
       }

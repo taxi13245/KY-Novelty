@@ -54,6 +54,7 @@ const horizontalTestSettings = AppSettings(
 Future<void> pumpNovelPage(
   WidgetTester tester, {
   required AppSettings settings,
+  int initialEpisode = 1,
   Size size = const Size(400, 800),
   FakeViewPadding? viewPadding,
 }) async {
@@ -89,11 +90,11 @@ Future<void> pumpNovelPage(
   await tester.pumpWidget(
     withServices(
       buildTestServices(db: db, repository: repository, settings: settings),
-      const MaterialApp(
+      MaterialApp(
         home: NovelPage(
           source: NovelSource.narou,
           workId: testNcode,
-          episode: 1,
+          episode: initialEpisode,
         ),
       ),
     ),
@@ -400,6 +401,27 @@ void main() {
 
       // Assert: 横書き設定では GestureShield が表示されない
       expect(find.byType(GestureShield), findsNothing);
+    });
+  });
+
+  group('NovelPage 話数移動', () {
+    testWidgets('2話目から前へスワイプすると1話目に戻る', (tester) async {
+      await pumpNovelPage(
+        tester,
+        settings: horizontalTestSettings,
+        initialEpisode: 2,
+      );
+
+      final pageView = find.byType(PageView);
+      final viewportLeft = tester.getTopLeft(pageView).dx;
+      final firstEpisode = find.byWidgetPredicate(
+        (widget) => widget is NovelContent && widget.episode == 1,
+      );
+
+      await tester.drag(pageView, const Offset(300, 0));
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(firstEpisode).dx, viewportLeft);
     });
   });
 }
